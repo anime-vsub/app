@@ -40,6 +40,17 @@ fun HistoryItemRow(
   item: HistoryItem,
   onClick: () -> Unit
 ) {
+  val chapName = item.chapName
+  val episodeText = if (!chapName.isNullOrBlank()) {
+    stringResource(R.string.episode_label, chapName)
+  } else {
+    null
+  }
+  val seasonEpisodeText = listOfNotNull(
+    item.seasonName.trim().takeIf { it.isNotEmpty() },
+    episodeText
+  ).joinToString(" ")
+
   Row(
     modifier = Modifier
       .fillMaxWidth()
@@ -89,7 +100,7 @@ fun HistoryItemRow(
       Spacer(modifier = Modifier.height(4.dp))
 
       Text(
-        text = item.seasonName + stringResource(R.string.episode_label, item.chapName ?: ""),
+        text = seasonEpisodeText,
         color = TextGrey,
         fontSize = 13.sp,
         maxLines = 1,

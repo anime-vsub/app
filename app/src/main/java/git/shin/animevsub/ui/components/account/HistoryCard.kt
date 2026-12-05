@@ -40,6 +40,17 @@ fun HistoryCard(
   item: HistoryItem,
   onClick: () -> Unit
 ) {
+  val chapName = item.chapName
+  val episodeText = if (!chapName.isNullOrBlank()) {
+    stringResource(R.string.episode_label, chapName)
+  } else {
+    null
+  }
+  val seasonEpisodeText = listOfNotNull(
+    item.seasonName.trim().takeIf { it.isNotEmpty() },
+    episodeText
+  ).joinToString(" ")
+
   Column(
     modifier = Modifier
       .width(200.dp)
@@ -106,7 +117,7 @@ fun HistoryCard(
       overflow = TextOverflow.Ellipsis
     )
     Text(
-      text = item.seasonName + stringResource(R.string.episode_label, item.chapName ?: ""),
+      text = seasonEpisodeText,
       color = TextGrey,
       fontSize = 12.sp,
       maxLines = 1,
