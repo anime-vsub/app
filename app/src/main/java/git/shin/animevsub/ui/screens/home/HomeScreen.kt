@@ -18,8 +18,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import git.shin.animevsub.R
 import git.shin.animevsub.data.model.SelectedFilter
+import git.shin.animevsub.ui.components.account.HistoryHorizontalList
 import git.shin.animevsub.ui.components.christmas.ChristmasGreetingBanner
 import git.shin.animevsub.ui.components.christmas.daysUntilChristmas
 import git.shin.animevsub.ui.components.common.SectionHeader
@@ -39,12 +41,19 @@ fun HomeScreen(
   onNavigateToCategory: (List<SelectedFilter>) -> Unit,
   onNavigateToRankings: (String?) -> Unit,
   onNavigateToSchedule: () -> Unit,
+  onNavigateToHistory: () -> Unit,
   windowSize: WindowSizeClass,
   viewModel: HomeViewModel = hiltViewModel()
 ) {
   val uiState by viewModel.uiState.collectAsState()
 
   val columns = ResponsiveUtils.calculateGridColumns(windowSize)
+
+  // Cập nhật "xem tiếp" mỗi lần quay lại home (sau khi xem xong một tập).
+  LifecycleResumeEffect(Unit) {
+    viewModel.loadHistory()
+    onPauseOrDispose { }
+  }
 
   PullToRefreshBox(
     isRefreshing = uiState.isRefreshing,
@@ -88,6 +97,21 @@ fun HomeScreen(
             onScheduleClick = onNavigateToSchedule,
             onRankingsClick = { onNavigateToRankings(null) }
           )
+
+          // Continue watching (swipeable, giống mục History trong tab Me)
+          if (uiState.histories.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(16.dp))
+            HistoryHorizontalList(
+              histories = uiState.histories,
+              isLoading = false,
+              error = null,
+              onHeaderClick = onNavigateToHistory,
+              onRetry = { viewModel.loadHistory() },
+              onItemClick = { item ->
+                onNavigateToDetail(item.seasonId, item.chapId)
+              }
+            )
+          }
 
           // Christmas greeting
           if (isChristmasThemeActive()) {

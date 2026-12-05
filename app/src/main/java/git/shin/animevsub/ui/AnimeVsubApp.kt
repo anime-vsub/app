@@ -480,6 +480,9 @@ fun AnimeVsubAppUI(
               onNavigateToSchedule = {
                 navController.navigate(Screen.Schedule.route)
               },
+              onNavigateToHistory = {
+                navController.navigate(Screen.History.route)
+              },
               windowSize = windowSize
             )
           }
