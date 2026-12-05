@@ -1,3 +1,16 @@
+# [2.16.0](https://github.com/anime-vsub/app/compare/v2.15.0...v2.16.0) (2026-12-05)
+
+### Bug Fixes
+
+* **ci:** broadcast config parsing truncated JSON at '#' ([46c8742](https://github.com/anime-vsub/app/commit/46c8742ab91eaf7fde0d777b1e28f5878ee090f0))
+* **ci:** broadcast workflow dropped android/apns/web config ([18a2838](https://github.com/anime-vsub/app/commit/18a2838bf896cf10b6caa57574d66a214231cebb))
+* **history:** separate season and episode with a space ([158b09c](https://github.com/anime-vsub/app/commit/158b09ca1f77856fdbeeda67cebf023abed631e9))
+
+### Features
+
+* **avs:** decrypt player 1.35 playlists without a WebView ([031492d](https://github.com/anime-vsub/app/commit/031492d875d379abd4aee08b3398b71b1475c3d4))
+* **home:** add swipeable continue-watching row ([d783950](https://github.com/anime-vsub/app/commit/d783950ef8a9292552897aacc216d12ae54990c9))
+
 # [2.15.0](https://github.com/anime-vsub/app/compare/v2.14.2...v2.15.0) (2026-11-21)
 
 ### Features
