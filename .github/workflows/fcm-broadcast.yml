@@ -99,7 +99,7 @@ jobs:
         run: |
           echo "${{ inputs.android_config }}" > /tmp/android_config.json
           while IFS='=' read -r key value; do
-            [ -n "$key" ] && [ "$key" != "null" ] && echo "android_${key}=${value}" >> $GITHUB_OUTPUT
+            [ -n "$key" ] && [ "$key" != "null" ] && echo "${key}=${value}" >> $GITHUB_OUTPUT
           done < <(jq -r 'to_entries[] | "\(.key)=\(.value)"' /tmp/android_config.json)
 
       - name: Parse APNs config
@@ -108,7 +108,7 @@ jobs:
         run: |
           echo "${{ inputs.apns_config }}" > /tmp/apns_config.json
           while IFS='=' read -r key value; do
-            [ -n "$key" ] && [ "$key" != "null" ] && echo "apns_${key}=${value}" >> $GITHUB_OUTPUT
+            [ -n "$key" ] && [ "$key" != "null" ] && echo "${key}=${value}" >> $GITHUB_OUTPUT
           done < <(jq -r 'to_entries[] | "\(.key)=\(.value)"' /tmp/apns_config.json)
 
       - name: Parse Web config
@@ -117,7 +117,7 @@ jobs:
         run: |
           echo "${{ inputs.web_config }}" > /tmp/web_config.json
           while IFS='=' read -r key value; do
-            [ -n "$key" ] && [ "$key" != "null" ] && echo "web_${key}=${value}" >> $GITHUB_OUTPUT
+            [ -n "$key" ] && [ "$key" != "null" ] && echo "${key}=${value}" >> $GITHUB_OUTPUT
           done < <(jq -r 'to_entries[] | "\(.key)=\(.value)"' /tmp/web_config.json)
 
       - name: Send FCM Broadcast
