@@ -96,29 +96,38 @@ jobs:
       - name: Parse Android config
         if: inputs.android_config
         id: android_config
+        env:
+          ANDROID_CONFIG_JSON: ${{ inputs.android_config }}
         run: |
-          echo "${{ inputs.android_config }}" > /tmp/android_config.json
+          printf '%s' "$ANDROID_CONFIG_JSON" > /tmp/android_config.json
+          jq -r 'to_entries[] | "\(.key)=\(.value)"' /tmp/android_config.json > /tmp/android_config.txt
           while IFS='=' read -r key value; do
             [ -n "$key" ] && [ "$key" != "null" ] && echo "${key}=${value}" >> $GITHUB_OUTPUT
-          done < <(jq -r 'to_entries[] | "\(.key)=\(.value)"' /tmp/android_config.json)
+          done < /tmp/android_config.txt
 
       - name: Parse APNs config
         if: inputs.apns_config
         id: apns_config
+        env:
+          APNS_CONFIG_JSON: ${{ inputs.apns_config }}
         run: |
-          echo "${{ inputs.apns_config }}" > /tmp/apns_config.json
+          printf '%s' "$APNS_CONFIG_JSON" > /tmp/apns_config.json
+          jq -r 'to_entries[] | "\(.key)=\(.value)"' /tmp/apns_config.json > /tmp/apns_config.txt
           while IFS='=' read -r key value; do
             [ -n "$key" ] && [ "$key" != "null" ] && echo "${key}=${value}" >> $GITHUB_OUTPUT
-          done < <(jq -r 'to_entries[] | "\(.key)=\(.value)"' /tmp/apns_config.json)
+          done < /tmp/apns_config.txt
 
       - name: Parse Web config
         if: inputs.web_config
         id: web_config
+        env:
+          WEB_CONFIG_JSON: ${{ inputs.web_config }}
         run: |
-          echo "${{ inputs.web_config }}" > /tmp/web_config.json
+          printf '%s' "$WEB_CONFIG_JSON" > /tmp/web_config.json
+          jq -r 'to_entries[] | "\(.key)=\(.value)"' /tmp/web_config.json > /tmp/web_config.txt
           while IFS='=' read -r key value; do
             [ -n "$key" ] && [ "$key" != "null" ] && echo "${key}=${value}" >> $GITHUB_OUTPUT
-          done < <(jq -r 'to_entries[] | "\(.key)=\(.value)"' /tmp/web_config.json)
+          done < /tmp/web_config.txt
 
       - name: Send FCM Broadcast
         run: |
