@@ -63,4 +63,28 @@ class SegmentDecryptUtilTest {
 
     assertArrayEquals(data, trimSegmentHeader(data))
   }
+
+  /**
+   * `descrambleContent` seed lấy từ `parseInt(etag.substring(0, 8), 16)` của JS,
+   * vốn chỉ đọc tiền tố hex hợp lệ rồi dừng. Etag là base64 nên phần lớn không
+   * phải hex toàn phần (vd "E7V4mwb0..." → 0xE7), nếu parse cả chuỗi sẽ ra 0 và
+   * xáo sai thứ tự khiến AES-GCM giải mã hỏng. Expected lấy từ chính JS f8.
+   */
+  @Test
+  fun `descramble uses the js parseInt hex prefix`() {
+    assertEquals(
+      "behagdcf",
+      descrambleContent("abcdefgh", "E7V4mwb0HrmosYIQN2GYRNwN5PD24kE70NGt83W-zvA")
+    )
+    // Không có tiền tố hex → NaN → f7(NaN) == f7(0), vẫn phải khớp JS.
+    assertEquals(
+      "cfadgbeh",
+      descrambleContent("abcdefgh", "JEIHTLAt9hAVDmIuYhjY99ED0Je0mRgpND1NcLIcDRY")
+    )
+    // parseInt bỏ qua tiền tố 0x/0X khi radix = 16.
+    assertEquals(
+      "20fc536487e1a9bd",
+      descrambleContent("0123456789abcdef", "0xABCDEFGH")
+    )
+  }
 }

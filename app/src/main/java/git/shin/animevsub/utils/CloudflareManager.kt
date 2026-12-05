@@ -160,6 +160,86 @@ class CloudflareManager @Inject constructor(
     currentDeferred?.complete(true)
   }
 
+  /**
+   * Chạy một đoạn JS trong WebView headless (trang about:blank) và trả về
+   * kết quả dạng chuỗi.
+   *
+   * Dùng để tính các giá trị mà server chỉ chịu nhận khi do JS của trình duyệt
+   * sinh ra, ví dụ `pv` (proof-of-view) của player googleapiscdn: server nhúng
+   * một script inline tính `window._avsPv` từ DOM, ta chỉ cần chạy lại script đó.
+   */
+  suspend fun evaluateJs(script: String, timeoutMs: Long = 8000): String? = withContext(Dispatchers.Main) {
+    val deferred = CompletableDeferred<String?>()
+    val handler = Handler(Looper.getMainLooper())
+
+    val webView = WebView(context).apply {
+      settings.javaScriptEnabled = true
+      settings.domStorageEnabled = true
+      settings.userAgentString = currentUserAgent()
+
+      webViewClient = object : WebViewClient() {
+        override fun onPageFinished(view: WebView?, url: String?) {
+          super.onPageFinished(view, url)
+          view?.evaluateJavascript(script) { raw ->
+            if (!deferred.isCompleted) deferred.complete(unquoteJson(raw))
+          }
+        }
+      }
+    }
+
+    val timeoutRunnable = Runnable {
+      if (!deferred.isCompleted) deferred.complete(null)
+    }
+    handler.postDelayed(timeoutRunnable, timeoutMs)
+    webView.loadDataWithBaseURL(null, "<html><body></body></html>", "text/html", "utf-8", null)
+
+    val result = try {
+      deferred.await()
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      null
+    } finally {
+      handler.removeCallbacks(timeoutRunnable)
+      webView.stopLoading()
+      webView.destroy()
+    }
+    result
+  }
+
+  /** evaluateJavascript trả về chuỗi JSON (có dấu ngoặc kép) → bóc ra. */
+  private fun unquoteJson(raw: String?): String? {
+    val text = raw?.trim().orEmpty()
+    if (text.isEmpty() || text == "null" || text == "undefined") return null
+    if (text.length >= 2 && text.startsWith("\"") && text.endsWith("\"")) {
+      val inner = text.substring(1, text.length - 1)
+      val sb = StringBuilder(inner.length)
+      var index = 0
+      while (index < inner.length) {
+        val ch = inner[index]
+        if (ch == '\\' && index + 1 < inner.length) {
+          when (val next = inner[index + 1]) {
+            'n' -> { sb.append('\n'); index += 2 }
+            't' -> { sb.append('\t'); index += 2 }
+            'r' -> { sb.append('\r'); index += 2 }
+            'u' -> {
+              val hex = inner.substring(index + 2, minOf(index + 6, inner.length))
+              sb.append(hex.toIntOrNull(16)?.toChar() ?: ' ')
+              index += 6
+            }
+
+            else -> { sb.append(next); index += 2 }
+          }
+        } else {
+          sb.append(ch)
+          index++
+        }
+      }
+      return sb.toString()
+    }
+    return text
+  }
+
   fun updateUserAgent(ua: String) {
     _userAgent.value = ua
   }
