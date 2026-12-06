@@ -216,16 +216,18 @@ class CloudflareManager @Inject constructor(
   }
 
   /**
-   * Load toàn bộ HTML player vào WebView headless, measure/layout với
-   * viewport thật rồi đọc `window._avsPv` do chính script của trang sinh ra.
+   * Load the full player HTML into a headless WebView, measure/layout
+   * with a real viewport, then read `window._avsPv` produced by the
+   * page's own script.
    *
-   * Biến thể player đời mới suy `pv` từ layout metrics thật (offsetLeft,
-   * offsetHeight, …) nên chỉ đúng khi script chạy trên trang đã render —
-   * trang trống cho offset bằng 0 (kể cả khi chỉ evaluate JS vào đó) và
-   * server trả "Invalid session". WebView được layout thủ công 1280x720
-   * vì WebView chưa gắn vào view hierarchy sẽ không có layout.
+   * Newer player variants derive `pv` from real layout metrics
+   * (offsetLeft, offsetHeight, …), so it's only correct when the script
+   * runs on a rendered page — a blank page yields offset 0 (even when
+   * just evaluating JS into it) and the server returns "Invalid
+   * session". The WebView is laid out manually at 1280x720 because a
+   * WebView not attached to the view hierarchy has no layout.
    *
-   * @return JSON dạng `["pv","sk"]` do JS trả về (chưa validate format), hoặc null.
+   * @return JSON of form `["pv","sk"]` returned by JS (not format-validated), or null.
    */
   suspend fun evaluatePvOnRenderedPage(
     html: String,
@@ -300,11 +302,11 @@ class CloudflareManager @Inject constructor(
   }
 
   /**
-   * AES key đã chụp trước đó cho một file, theo vị trí nhóm khoá trong
-   * playlist (0-based). `seg-key` id đổi theo từng phiên/token nên không
-   * dùng làm khoá cache được; key thì bền theo file+nhóm đoạn nên vị trí
-   * là khoá ổn định. Dùng lại `avs-seg-key-<fileId>-<index>.bin` do
-   * [segKeyFilePath] ghi ra.
+   * AES key captured earlier for a file, by key-group position in the
+   * playlist (0-based). The `seg-key` id changes per session/token so
+   * it can't key the cache; the key itself is stable per file + key
+   * group, so position is the stable key. Reuses the
+   * `avs-seg-key-<fileId>-<index>.bin` file written by [segKeyFilePath].
    */
   fun cachedSegKeyByIndex(fileId: String, index: Int): ByteArray? {
     val file = segKeyFileByIndex(fileId, index)
@@ -312,7 +314,7 @@ class CloudflareManager @Inject constructor(
     return file.readBytes()
   }
 
-  /** Lưu AES key theo vị trí nhóm khoá để lần phát sau không cần chụp lại. */
+  /** Persist an AES key by key-group position so later plays need no re-capture. */
   fun cacheSegKeyByIndex(fileId: String, index: Int, keyBytes: ByteArray) {
     if (keyBytes.size != 16) return
     segKeyFileByIndex(fileId, index).writeBytes(keyBytes)
@@ -329,11 +331,12 @@ class CloudflareManager @Inject constructor(
    * bằng JS), trả về danh sách AES key theo đúng thứ tự JWPlayer
    * tải (khớp thứ tự các dòng EXT-X-KEY trong playlist).
    *
-   * Seg-key chỉ chấp nhận request từ loader của chính player
-   * (init.js gắn X-Seg-Proof riêng theo phiên): mọi fetch thủ công
-   * bằng OkHttp/WebView đều bị origin trả 403 rỗng. Key lại xác
-   * định theo file+nhóm đoạn (giống hệt giữa các phiên), nên chụp
-   * từ phiên JWPlayer rồi dùng cho playlist OkHttp là đủ.
+   * Seg-key only accepts requests from the player's own loader
+   * (init.js attaches a per-session X-Seg-Proof); manual fetches from
+   * OkHttp/WebView get a 403 empty response. The key itself is
+   * deterministic per file + key group (identical across sessions), so
+   * capturing from a JWPlayer session and using it for the OkHttp
+   * playlist is enough.
    */
   suspend fun captureSegKeysOnRenderedPage(
     html: String,
@@ -427,8 +430,8 @@ class CloudflareManager @Inject constructor(
             val keyId = Regex("/seg-key/([A-Za-z0-9_-]+)").find(url)?.groupValues?.get(1)
             if (keyId != null) byId[keyId] = bytes
           }
-          // Thứ tự JWPlayer tải key (= thứ tự EXT-X-KEY) làm dự phòng khi
-          // `seg-key` id khác nhau giữa các phiên.
+          // JWPlayer key fetch order (= EXT-X-KEY order) as a fallback
+          // when `seg-key` ids differ across sessions.
           val ordered = mutableListOf<ByteArray>()
           val orderArr = obj.optJSONArray("o")
           if (orderArr != null) {
@@ -553,11 +556,11 @@ class CloudflareManager @Inject constructor(
   }
 }
 
-/** Kết quả chụp key seg-key từ phiên JWPlayer. */
+/** Result of capturing seg-key keys from a JWPlayer session. */
 data class CapturedSegKeys(
-  /** key theo `seg-key` id */
+  /** key by `seg-key` id */
   val byId: Map<String, ByteArray> = emptyMap(),
-  /** key theo thứ tự JWPlayer tải (khớp thứ tự EXT-X-KEY trong playlist) */
+  /** key by JWPlayer fetch order (matches EXT-X-KEY order in the playlist) */
   val ordered: List<ByteArray> = emptyList()
 ) {
   companion object { val EMPTY = CapturedSegKeys() }
