@@ -1,4 +1,4 @@
-.PHONY: help submodule-pull submodule-push spull spush format check test ci warp-native warp-bindings build-debug build-release build-bundle clean
+.PHONY: help submodule-pull submodule-push spull spush format check test ci warp-native warp-bindings avs-native avs-bindings build-debug build-release build-bundle clean
 
 ifeq ($(OS),Windows_NT)
     GRADLEW = gradlew.bat
@@ -68,13 +68,13 @@ ci:
 	$(GRADLEW) ktlintCheck detekt lintDebug testDebugUnitTest --parallel --build-cache
 
 # Build targets
-build-debug: warp-native
+build-debug: warp-native avs-native
 	$(GRADLEW) assembleDebug
 
-build-release: warp-native
+build-release: warp-native avs-native
 	$(GRADLEW) :app:assembleRelease
 
-build-bundle: warp-native
+build-bundle: warp-native avs-native
 	$(GRADLEW) :app:bundleRelease
 
 # Cloudflare WARP native library
@@ -104,6 +104,30 @@ warp-bindings:
 	    --language kotlin \
 	    --out-dir ../app/src/main/java \
 	    --no-format
+
+# --- avs-core native library (submodule, anime-vsub/avs-core) --------------
+AVS_ABIS ?= arm64-v8a x86_64
+AVS_TARGET_DIR ?= $(or $(CARGO_TARGET_DIR),$(CURDIR)/avs-core/target)
+AVS_TARGET_FLAGS ?= $(foreach abi,$(AVS_ABIS),-t $(abi))
+
+avs-native:
+	@command -v cargo >/dev/null 2>&1 || { echo "cargo not found; install Rust (rustup.rs)" >&2; exit 1; }
+	@command -v cargo-ndk >/dev/null 2>&1 || { echo "cargo-ndk not found; run: cargo install cargo-ndk" >&2; exit 1; }
+	@test -d "$(WARP_NDK_HOME)" || { echo "Android NDK not found at $(WARP_NDK_HOME); set WARP_NDK_HOME or SDK_DIR" >&2; exit 1; }
+	@test -f avs-core/Cargo.toml || { echo "avs-core submodule missing; run: git submodule update --init avs-core" >&2; exit 1; }
+	cd avs-core && \
+	  ANDROID_NDK_HOME="$(WARP_NDK_HOME)" \
+	  CARGO_TARGET_DIR="$(AVS_TARGET_DIR)" \
+	  RUSTFLAGS="$(WARP_RUSTFLAGS)" \
+	  cargo ndk $(AVS_TARGET_FLAGS) -o ../app/src/main/jniLibs build --release --lib --features uniffi
+
+# Only needed when the exported uniffi API changes.
+avs-bindings:
+	cd avs-core && \
+	  CARGO_TARGET_DIR="$(AVS_TARGET_DIR)" \
+	  cargo build --quiet --features uniffi --lib && \
+	  cargo run --quiet --example gen_bindings -- "$(AVS_TARGET_DIR)/debug/libavs_core.so" ../app/src/main/java uniffi.toml
+	mv app/src/main/java/git/shin/animevsub/rustcore/avs_core.kt app/src/main/java/git/shin/animevsub/rustcore/AvsCore.kt
 
 clean:
 	$(GRADLEW) clean

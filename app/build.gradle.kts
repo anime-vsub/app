@@ -37,7 +37,7 @@ detekt {
 ktlint {
   // Generated uniffi bindings are not hand-written code.
   filter {
-    exclude("**/uniffi/**")
+    exclude("**/uniffi/**", "**/rustcore/**")
   }
 }
 

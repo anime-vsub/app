@@ -71,7 +71,9 @@ jobs:
       - name: Cache Rust build
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: "warp-native -> target"
+          workspaces: |
+          warp-native -> target
+          avs-core -> target
 
       - name: Install cargo-ndk
         run: cargo install cargo-ndk --version 4.1.2 --locked
@@ -83,6 +85,9 @@ jobs:
 
       - name: Build WARP native library
         run: make warp-native
+
+      - name: Build avs-core native library
+        run: make avs-native
 
       - name: Run ktlint
         run: ./gradlew ktlintCheck
