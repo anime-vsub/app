@@ -23,10 +23,20 @@ on:
         required: true
       KEYSTORE_PASSWORD:
         required: true
+      ADMOB_APP_ID:
+        required: false
+      ADMOB_APP_OPEN_UNIT_ID:
+        required: false
+      ADMOB_BANNER_UNIT_ID:
+        required: false
 
 jobs:
   ci:
     runs-on: ubuntu-latest
+    env:
+      ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID }}
+      ADMOB_APP_OPEN_UNIT_ID: ${{ secrets.ADMOB_APP_OPEN_UNIT_ID }}
+      ADMOB_BANNER_UNIT_ID: ${{ secrets.ADMOB_BANNER_UNIT_ID }}
 
     steps:
       - name: Checkout code

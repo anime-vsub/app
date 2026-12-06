@@ -75,6 +75,11 @@ android {
   val devPassword = localProperties.getProperty("PASSWORD_UNLOCK_DEVELOPER").toString()
   val hashedDevPassword = sha256(devPassword)
 
+  // AdMob ids: environment (GitHub secrets in CI) wins over build-type defaults.
+  val envAdmobAppId = System.getenv("ADMOB_APP_ID")?.takeIf { it.isNotBlank() }
+  val envAdmobAppOpenUnitId = System.getenv("ADMOB_APP_OPEN_UNIT_ID")?.takeIf { it.isNotBlank() }
+  val envAdmobBannerUnitId = System.getenv("ADMOB_BANNER_UNIT_ID")?.takeIf { it.isNotBlank() }
+
   defaultConfig {
     applicationId = "git.shin.animevsub"
     minSdk = 26
@@ -106,14 +111,14 @@ android {
     buildConfigField(
       "String",
       "ADMOB_APP_OPEN_UNIT_ID",
-      "\"ca-app-pub-3940256099942544/9257394042\""
+      "\"${envAdmobAppOpenUnitId ?: "ca-app-pub-3940256099942544/9257394042"}\""
     )
     buildConfigField(
       "String",
       "ADMOB_BANNER_UNIT_ID",
-      "\"ca-app-pub-3940256099942544/6300978111\""
+      "\"${envAdmobBannerUnitId ?: "ca-app-pub-3940256099942544/6300978111"}\""
     )
-    manifestPlaceholders["admobAppId"] = "ca-app-pub-3940256099942544~3347511713"
+    manifestPlaceholders["admobAppId"] = envAdmobAppId ?: "ca-app-pub-3940256099942544~3347511713"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     vectorDrawables {
@@ -135,14 +140,15 @@ android {
       buildConfigField(
         "String",
         "ADMOB_APP_OPEN_UNIT_ID",
-        "\"ca-app-pub-3134274669927075/8079215852\""
+        "\"${envAdmobAppOpenUnitId ?: "ca-app-pub-3134274669927075/8079215852"}\""
       )
       buildConfigField(
         "String",
         "ADMOB_BANNER_UNIT_ID",
-        "\"ca-app-pub-3134274669927075/4426381071\""
+        "\"${envAdmobBannerUnitId ?: "ca-app-pub-3134274669927075/4426381071"}\""
       )
-      manifestPlaceholders["admobAppId"] = "ca-app-pub-3134274669927075~4578954547"
+      manifestPlaceholders["admobAppId"] =
+        envAdmobAppId ?: "ca-app-pub-3134274669927075~4578954547"
       isMinifyEnabled = true
       isShrinkResources = true
       proguardFiles(
