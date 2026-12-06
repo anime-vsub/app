@@ -371,6 +371,8 @@
     <string name="hide_donation_popups">寄付の通知を非表示にする (7日間)</string>
     <string name="ads_enabled">広告を表示</string>
     <string name="ads_enabled_desc">ウェルカム広告、バナー、リスト内広告を表示します。すぐに反映されます。</string>
+    <string name="ads_blocked_title">広告がブロックされています</string>
+    <string name="ads_blocked_message">ネットワークは利用できていますが、広告を読み込めませんでした。広告ブロックアプリまたは広告ブロック用プライベートDNSをオフにしてください。</string>
     <string name="unlock_developer_options">開発者向けオプションをアンロック</string>
     <string name="enter_password_to_continue">パスワードを入力してください</string>
     <string name="password_hint">パスワード</string>

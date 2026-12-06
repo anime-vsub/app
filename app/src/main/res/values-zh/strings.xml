@@ -371,6 +371,8 @@
     <string name="hide_donation_popups">隐藏捐赠提示 (7天)</string>
     <string name="ads_enabled">显示广告</string>
     <string name="ads_enabled_desc">显示欢迎广告、横幅广告和列表广告。立即生效。</string>
+    <string name="ads_blocked_title">广告已被拦截</string>
+    <string name="ads_blocked_message">网络正常但广告无法加载。请关闭广告拦截应用或拦截广告的专用 DNS 以支持开发者。</string>
     <string name="unlock_developer_options">解锁开发者选项</string>
     <string name="enter_password_to_continue">请输入密码以继续</string>
     <string name="password_hint">密码</string>

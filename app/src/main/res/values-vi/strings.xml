@@ -368,6 +368,8 @@
     <string name="hide_donation_popups">Ẩn thông báo ủng hộ (7 ngày)</string>
     <string name="ads_enabled">Hiển thị quảng cáo</string>
     <string name="ads_enabled_desc">Quảng cáo chào mừng, banner và quảng cáo trong danh sách. Áp dụng ngay.</string>
+    <string name="ads_blocked_title">Quảng cáo đang bị chặn</string>
+    <string name="ads_blocked_message">Quảng cáo không tải được trong khi mạng vẫn hoạt động. Vui lòng tắt trình chặn quảng cáo hoặc Private DNS chặn quảng cáo để ủng hộ nhà phát triển.</string>
     <string name="unlock_developer_options">Mở khóa tùy chọn nhà phát triển</string>
     <string name="enter_password_to_continue">Vui lòng nhập mật khẩu để tiếp tục</string>
     <string name="password_hint">Mật khẩu</string>

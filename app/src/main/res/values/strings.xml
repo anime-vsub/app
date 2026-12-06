@@ -373,6 +373,8 @@
     <string name="hide_donation_popups">Hide donation popups (7 days)</string>
     <string name="ads_enabled">Show ads</string>
     <string name="ads_enabled_desc">Welcome ad, banners and list ads. Takes effect immediately.</string>
+    <string name="ads_blocked_title">Ads are blocked</string>
+    <string name="ads_blocked_message">Ads failed to load while your network is working. Please disable your ad blocker or ad-blocking Private DNS to support the developer.</string>
     <string name="unlock_developer_options">Unlock developer options</string>
     <string name="enter_password_to_continue">Please enter password to continue</string>
     <string name="password_hint">Password</string>

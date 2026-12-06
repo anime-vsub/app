@@ -1,6 +1,7 @@
 package git.shin.animevsub.ads
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
@@ -11,9 +12,13 @@ import com.google.android.gms.ads.LoadAdError
 import com.google.android.gms.ads.MobileAds
 import com.google.android.gms.ads.appopen.AppOpenAd
 import git.shin.animevsub.BuildConfig
+import git.shin.animevsub.R
 import git.shin.animevsub.data.local.PreferencesManager
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import java.net.HttpURLConnection
+import java.net.URL
+import java.lang.ref.WeakReference
 import java.util.concurrent.TimeUnit
 
 /**
@@ -43,6 +48,12 @@ object AppOpenAdManager {
 
   @Volatile private var initialized = false
 
+  @Volatile private var adBlockDialogShown = false
+
+  @Volatile private var adBlockCheckInProgress = false
+
+  private var currentActivityRef: WeakReference<Activity>? = null
+
   /** Master switch from Developer Options; when false no ad is loaded or shown. */
   @Volatile var adsEnabled = true
 
@@ -60,6 +71,7 @@ object AppOpenAdManager {
   }
 
   fun showAdIfAvailable(activity: Activity) {
+    currentActivityRef = WeakReference(activity)
     if (!adsEnabled || shownThisProcess || isShowingAd || activity.isFinishing) return
     if (isAdAvailable()) {
       show(activity)
@@ -106,6 +118,7 @@ object AppOpenAdManager {
 
         override fun onAdFailedToLoad(error: LoadAdError) {
           isLoadingAd = false
+          checkNetworkAndMaybeShowAdBlockDialog()
         }
       }
     )
@@ -130,5 +143,49 @@ object AppOpenAdManager {
       }
     }
     ad.show(activity)
+  }
+
+  /**
+   * When an ad fails to load but the network itself works (example.com
+   * reachable), an ad blocker or ad-blocking Private DNS is likely
+   * intercepting the request: ask the user to disable it. Shown once
+   * per process; silently skipped when offline or ads are disabled.
+   */
+  private fun checkNetworkAndMaybeShowAdBlockDialog() {
+    if (!adsEnabled || adBlockDialogShown || adBlockCheckInProgress) return
+    adBlockCheckInProgress = true
+    Thread {
+      val online = isExampleReachable()
+      adBlockCheckInProgress = false
+      if (!online || !adsEnabled || adBlockDialogShown) return@Thread
+      val activity = currentActivityRef?.get() ?: return@Thread
+      if (activity.isFinishing || activity.isDestroyed) return@Thread
+      activity.runOnUiThread {
+        if (!adsEnabled || adBlockDialogShown || activity.isFinishing || activity.isDestroyed) {
+          return@runOnUiThread
+        }
+        adBlockDialogShown = true
+        AlertDialog.Builder(activity)
+          .setTitle(R.string.ads_blocked_title)
+          .setMessage(R.string.ads_blocked_message)
+          .setPositiveButton(android.R.string.ok, null)
+          .show()
+      }
+    }.start()
+  }
+
+  private fun isExampleReachable(): Boolean = try {
+    val conn = (URL("https://example.com/").openConnection() as HttpURLConnection).apply {
+      instanceFollowRedirects = true
+      connectTimeout = 3000
+      readTimeout = 3000
+      requestMethod = "GET"
+      setRequestProperty("User-Agent", "Mozilla/5.0")
+    }
+    val code = conn.responseCode
+    conn.disconnect()
+    code in 200..399
+  } catch (e: Exception) {
+    false
   }
 }
