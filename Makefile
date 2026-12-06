@@ -120,7 +120,7 @@ avs-native:
 	  ANDROID_NDK_HOME="$(WARP_NDK_HOME)" \
 	  CARGO_TARGET_DIR="$(AVS_TARGET_DIR)" \
 	  RUSTFLAGS="$(WARP_RUSTFLAGS)" \
-	  cargo ndk $(AVS_TARGET_FLAGS) -o ../app/src/main/jniLibs build --release --lib --features uniffi,flow-obfuscate
+	  cargo ndk $(AVS_TARGET_FLAGS) -o ../app/src/main/jniLibs build --release --lib --features uniffi,flow-obfuscate,http
 	@# Strip symbols/debug info from the copied libraries.
 	@find app/src/main/jniLibs -name 'libavs_core.so' -exec $(WARP_NDK_HOME)/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip --strip-all {} +
 
@@ -128,7 +128,7 @@ avs-native:
 avs-bindings:
 	cd avs-core && \
 	  CARGO_TARGET_DIR="$(AVS_TARGET_DIR)" \
-	  cargo build --quiet --features uniffi --lib && \
+	  cargo build --quiet --features uniffi,http --lib && \
 	  cargo run --quiet --example gen_bindings -- "$(AVS_TARGET_DIR)/debug/libavs_core.so" ../app/src/main/java uniffi.toml
 	mv app/src/main/java/git/shin/animevsub/rustcore/avs_core.kt app/src/main/java/git/shin/animevsub/rustcore/AvsCore.kt
 

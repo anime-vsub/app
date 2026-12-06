@@ -110,9 +110,16 @@ class CloudflareManager @Inject constructor(
             override fun run() {
               view?.evaluateJavascript(
                 "(function() { " +
+                  // Hard edge blocks (error 1020) are not a JS challenge
+                  // the page can pass headlessly; keep waiting so the
+                  // attempt times out instead of falsely succeeding,
+                  // then startBypass falls back to the visible dialog.
                   "return document.title.includes('Just a moment') || " +
+                  "document.title.includes('Attention Required') || " +
                   "document.body.innerText.includes('cf-challenge') || " +
                   "document.body.innerText.includes('ray-id') || " +
+                  "document.body.innerText.includes('you have been blocked') || " +
+                  "document.body.innerText.includes('Error code: 1020') || " +
                   "document.querySelector('.captcha-placeholder') !== null;" +
                   "})()"
               ) { result ->
@@ -540,19 +547,31 @@ class CloudflareManager @Inject constructor(
   }
 
   private fun isCloudflareChallenge(response: Response, body: String): Boolean {
+    val isHtml = response.header("content-type")?.contains("text/html") == true
+    // Hard edge blocks (403/503/429 served by Cloudflare with an HTML
+    // error page, often error 1020) lack the classic challenge markers.
+    // Treat them as challenges so the WebView bypass gets a chance to
+    // clear them; non-HTML error responses (e.g. API 403s) are left alone.
+    val isEdgeBlock = response.code in setOf(403, 429, 503) &&
+      isHtml &&
+      response.header("cf-ray") != null
     val hasCfHeaders =
-      response.code in 403..503 && (body.contains("cf-challenge") || body.contains("ray-id") || response.header("cf-mitigated") == "challenge")
-    val hasKeywords = body.contains("<title>Just a moment...</title>") ||
-      body.contains("Xác Minh An Toàn") ||
+      response.code in 403..503 && (body.contains("cf-challenge") || body.contains("ray-id", ignoreCase = true) || response.header("cf-mitigated") == "challenge")
+    val lowerBody = body.lowercase()
+    val hasKeywords = lowerBody.contains("<title>just a moment...</title>") ||
+      lowerBody.contains("attention required") ||
+      lowerBody.contains("you have been blocked") ||
+      lowerBody.contains("error code: 1020") ||
+      lowerBody.contains("xác minh an toàn") ||
       // Safe Verification
-      body.contains("cf-browser-verification") ||
-      body.contains("Lỗi Server") ||
-      body.contains("Xác minh khu vực")
+      lowerBody.contains("cf-browser-verification") ||
+      lowerBody.contains("lỗi server") ||
+      lowerBody.contains("xác minh khu vực")
 
     // Detection for empty title with JS redirect (Anti-bot JS challenge)
-    val isJsRedirect = (response.header("content-type")?.contains("text/html") == true) && body.contains("<title></title>")
+    val isJsRedirect = isHtml && body.contains("<title></title>")
 
-    return hasCfHeaders || hasKeywords || isJsRedirect
+    return isEdgeBlock || hasCfHeaders || hasKeywords || isJsRedirect
   }
 }
 

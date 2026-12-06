@@ -95,6 +95,9 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;28.2.13676358" > /dev/null
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
 
+      - name: Install BoringSSL build deps (avs-core wreq)
+        run: sudo apt-get update && sudo apt-get install -y cmake perl
+
       - name: Build WARP native library
         run: make warp-native
 

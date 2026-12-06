@@ -733,6 +733,8 @@ internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
 
 
 
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -761,6 +763,8 @@ internal interface UniffiLib : Library {
     fun uniffi_avs_core_fn_func_eval_pv(`html`: RustBuffer.ByValue,`avsToken`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_avs_core_fn_func_extract_avs_kw(`html`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_avs_core_fn_func_http_get_impersonate(`url`: RustBuffer.ByValue,`headers`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_avs_core_fn_func_make_seg_proof(`kw`: RustBuffer.ByValue,`segId`: RustBuffer.ByValue,`nonce`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -896,6 +900,8 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_avs_core_checksum_func_extract_avs_kw(
     ): Short
+    fun uniffi_avs_core_checksum_func_http_get_impersonate(
+    ): Short
     fun uniffi_avs_core_checksum_func_make_seg_proof(
     ): Short
     fun uniffi_avs_core_checksum_func_parse_envelope(
@@ -940,6 +946,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_avs_core_checksum_func_extract_avs_kw() != 40691.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_avs_core_checksum_func_http_get_impersonate() != 11715.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_avs_core_checksum_func_make_seg_proof() != 56788.toShort()) {
@@ -1000,6 +1009,29 @@ inline fun <T : Disposable?, R> T.use(block: (T) -> R) =
  * @suppress
  * */
 object NoPointer
+
+/**
+ * @suppress
+ */
+public object FfiConverterUInt: FfiConverter<UInt, Int> {
+    override fun lift(value: Int): UInt {
+        return value.toUInt()
+    }
+
+    override fun read(buf: ByteBuffer): UInt {
+        return lift(buf.getInt())
+    }
+
+    override fun lower(value: UInt): Int {
+        return value.toInt()
+    }
+
+    override fun allocationSize(value: UInt) = 4UL
+
+    override fun write(value: UInt, buf: ByteBuffer) {
+        buf.putInt(value.toInt())
+    }
+}
 
 /**
  * @suppress
@@ -1137,6 +1169,74 @@ public object FfiConverterTypeEnvelopeRecord: FfiConverterRustBuffer<EnvelopeRec
             FfiConverterString.write(value.`etag`, buf)
             FfiConverterString.write(value.`id`, buf)
             FfiConverterString.write(value.`custom`, buf)
+    }
+}
+
+
+
+data class HttpHeaderRecord (
+    var `name`: kotlin.String, 
+    var `value`: kotlin.String
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeHttpHeaderRecord: FfiConverterRustBuffer<HttpHeaderRecord> {
+    override fun read(buf: ByteBuffer): HttpHeaderRecord {
+        return HttpHeaderRecord(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: HttpHeaderRecord) = (
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterString.allocationSize(value.`value`)
+    )
+
+    override fun write(value: HttpHeaderRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterString.write(value.`value`, buf)
+    }
+}
+
+
+
+data class HttpResponseRecord (
+    var `status`: kotlin.UInt, 
+    var `headers`: List<HttpHeaderRecord>, 
+    var `body`: kotlin.ByteArray
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeHttpResponseRecord: FfiConverterRustBuffer<HttpResponseRecord> {
+    override fun read(buf: ByteBuffer): HttpResponseRecord {
+        return HttpResponseRecord(
+            FfiConverterUInt.read(buf),
+            FfiConverterSequenceTypeHttpHeaderRecord.read(buf),
+            FfiConverterByteArray.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: HttpResponseRecord) = (
+            FfiConverterUInt.allocationSize(value.`status`) +
+            FfiConverterSequenceTypeHttpHeaderRecord.allocationSize(value.`headers`) +
+            FfiConverterByteArray.allocationSize(value.`body`)
+    )
+
+    override fun write(value: HttpResponseRecord, buf: ByteBuffer) {
+            FfiConverterUInt.write(value.`status`, buf)
+            FfiConverterSequenceTypeHttpHeaderRecord.write(value.`headers`, buf)
+            FfiConverterByteArray.write(value.`body`, buf)
     }
 }
 
@@ -1326,6 +1426,34 @@ public object FfiConverterOptionalTypePvResult: FfiConverterRustBuffer<PvResult?
         }
     }
 }
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeHttpHeaderRecord: FfiConverterRustBuffer<List<HttpHeaderRecord>> {
+    override fun read(buf: ByteBuffer): List<HttpHeaderRecord> {
+        val len = buf.getInt()
+        return List<HttpHeaderRecord>(len) {
+            FfiConverterTypeHttpHeaderRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<HttpHeaderRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeHttpHeaderRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<HttpHeaderRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeHttpHeaderRecord.write(it, buf)
+        }
+    }
+}
         /**
          * Establish the unlocked session used by all other exports.
          * `proof_hex` must be HMAC-SHA256(secret,
@@ -1392,6 +1520,20 @@ public object FfiConverterOptionalTypePvResult: FfiConverterRustBuffer<PvResult?
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_avs_core_fn_func_extract_avs_kw(
         FfiConverterString.lower(`html`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Fetch a URL with a Chrome-146 TLS/HTTP-2 fingerprint (see the
+         * `http` module). Gated like every other export.
+         */
+    @Throws(AvsException::class) fun `httpGetImpersonate`(`url`: kotlin.String, `headers`: List<HttpHeaderRecord>): HttpResponseRecord {
+            return FfiConverterTypeHttpResponseRecord.lift(
+    uniffiRustCallWithError(AvsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_avs_core_fn_func_http_get_impersonate(
+        FfiConverterString.lower(`url`),FfiConverterSequenceTypeHttpHeaderRecord.lower(`headers`),_status)
 }
     )
     }
