@@ -9,27 +9,26 @@ import com.google.android.gms.ads.AdRequest
 import com.google.android.gms.ads.FullScreenContentCallback
 import com.google.android.gms.ads.LoadAdError
 import com.google.android.gms.ads.MobileAds
-import com.google.android.gms.ads.interstitial.InterstitialAd
-import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback
+import com.google.android.gms.ads.appopen.AppOpenAd
+import git.shin.animevsub.BuildConfig
 import java.util.concurrent.TimeUnit
 
 /**
- * Full-screen welcome ad shown once per cold start (video or static),
- * like an app-open ad. If the ad is not ready within [LOAD_TIMEOUT_MS]
- * the app proceeds without showing it.
+ * App-open welcome ad shown once per cold start, full screen (video or
+ * static). If the ad is not ready within [LOAD_TIMEOUT_MS] the app
+ * proceeds without showing it.
  *
- * Uses Google's test ad unit for now; replace [AD_UNIT_ID] and the
- * manifest APPLICATION_ID with the production AdMob IDs before release.
+ * The ad unit id comes from [BuildConfig.ADMOB_APP_OPEN_UNIT_ID]:
+ * Google test id in debug builds, production id in release builds
+ * (paired with the manifest APPLICATION_ID placeholder).
  */
 object AppOpenAdManager {
 
-  // Google test interstitial ad unit id.
-  private const val AD_UNIT_ID = "ca-app-pub-3940256099942544/1033173712"
   private const val LOAD_TIMEOUT_MS = 10_000L
   private const val RETRY_INTERVAL_MS = 500L
-  private val AD_EXPIRY_MS = TimeUnit.HOURS.toMillis(1)
+  private val AD_EXPIRY_MS = TimeUnit.HOURS.toMillis(4)
 
-  @Volatile private var interstitialAd: InterstitialAd? = null
+  @Volatile private var appOpenAd: AppOpenAd? = null
 
   @Volatile private var isLoadingAd = false
 
@@ -78,20 +77,20 @@ object AppOpenAdManager {
   }
 
   private fun isAdAvailable(): Boolean {
-    interstitialAd ?: return false
+    appOpenAd ?: return false
     return System.currentTimeMillis() - loadTimeMs < AD_EXPIRY_MS
   }
 
   private fun loadAd(context: Context) {
     if (isLoadingAd || isAdAvailable()) return
     isLoadingAd = true
-    InterstitialAd.load(
+    AppOpenAd.load(
       context,
-      AD_UNIT_ID,
+      BuildConfig.ADMOB_APP_OPEN_UNIT_ID,
       AdRequest.Builder().build(),
-      object : InterstitialAdLoadCallback() {
-        override fun onAdLoaded(ad: InterstitialAd) {
-          interstitialAd = ad
+      object : AppOpenAd.AppOpenAdLoadCallback() {
+        override fun onAdLoaded(ad: AppOpenAd) {
+          appOpenAd = ad
           loadTimeMs = System.currentTimeMillis()
           isLoadingAd = false
         }
@@ -104,7 +103,7 @@ object AppOpenAdManager {
   }
 
   private fun show(activity: Activity) {
-    val ad = interstitialAd ?: return
+    val ad = appOpenAd ?: return
     shownThisProcess = true
     ad.fullScreenContentCallback = object : FullScreenContentCallback() {
       override fun onAdShowedFullScreenContent() {
@@ -112,12 +111,12 @@ object AppOpenAdManager {
       }
 
       override fun onAdDismissedFullScreenContent() {
-        interstitialAd = null
+        appOpenAd = null
         isShowingAd = false
       }
 
       override fun onAdFailedToShowFullScreenContent(error: AdError) {
-        interstitialAd = null
+        appOpenAd = null
         isShowingAd = false
       }
     }

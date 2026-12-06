@@ -24,10 +24,10 @@
         android:usesCleartextTraffic="true"
         tools:targetApi="34">
 
-        <!-- AdMob app id (Google test id; replace with production id before release) -->
+        <!-- AdMob app id (manifest placeholder: test id in debug, production in release) -->
         <meta-data
             android:name="com.google.android.gms.ads.APPLICATION_ID"
-            android:value="ca-app-pub-3940256099942544~3347511713" />
+            android:value="${admobAppId}" />
 
         <meta-data
             android:name="com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME"

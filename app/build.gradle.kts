@@ -102,6 +102,13 @@ android {
       "RELEASE_CERT_SHA256",
       "\"${localProperties.getProperty("RELEASE_CERT_SHA256") ?: ""}\""
     )
+    // AdMob: Google test ids in debug; production ids override in release.
+    buildConfigField(
+      "String",
+      "ADMOB_APP_OPEN_UNIT_ID",
+      "\"ca-app-pub-3940256099942544/9257394042\""
+    )
+    manifestPlaceholders["admobAppId"] = "ca-app-pub-3940256099942544~3347511713"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     vectorDrawables {
@@ -120,6 +127,12 @@ android {
       versionNameSuffix = "-dev"
     }
     release {
+      buildConfigField(
+        "String",
+        "ADMOB_APP_OPEN_UNIT_ID",
+        "\"ca-app-pub-3134274669927075/8079215852\""
+      )
+      manifestPlaceholders["admobAppId"] = "ca-app-pub-3134274669927075~4578954547"
       isMinifyEnabled = true
       isShrinkResources = true
       proguardFiles(
