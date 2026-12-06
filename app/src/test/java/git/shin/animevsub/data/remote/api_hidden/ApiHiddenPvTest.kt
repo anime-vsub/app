@@ -28,6 +28,12 @@ class ApiHiddenPvTest {
   }
 
   @Test
+  fun `pv ba phần gán trực tiếp thì nhận nguyên văn`() {
+    val html = """<script>window._avsPv="abc123.def456-ghi789";</script>"""
+    assertEquals("abc123.def456-ghi789", ApiHiddenPv.fromHtml(html))
+  }
+
+  @Test
   fun `không có script _avsPv thì trả null`() {
     assertEquals(null, ApiHiddenPv.fromHtml("<html><body>no player</body></html>"))
   }
