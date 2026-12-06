@@ -1,3 +1,21 @@
+# [2.17.0](https://github.com/anime-vsub/app/compare/v2.16.0...v2.17.0) (2026-12-06)
+
+### Bug Fixes
+
+* **avs:** robust WebView seg-key capture + index-based key cache ([febe34b](https://github.com/anime-vsub/app/commit/febe34b76c35e7f57219113c627e34d6bf655522))
+* **ci:** indent rust-cache workspaces block scalar ([db47bf3](https://github.com/anime-vsub/app/commit/db47bf39ae70957c37af6d1ce293a7edf594157a))
+
+### Features
+
+* **ads:** ask user to disable ad blocker when ads fail but network works ([a54e17a](https://github.com/anime-vsub/app/commit/a54e17ad57a4c80a4e0d134ff6a4310f98f75c12))
+* **ads:** banner on Me tab, list ads in search results, developer toggle ([60c2d5e](https://github.com/anime-vsub/app/commit/60c2d5e857d7fc8e7878ee4b3afc17a320fdc624))
+* **ads:** fix BannerAd lint + protect avs-core .so with build secret ([db7a566](https://github.com/anime-vsub/app/commit/db7a566c02c05f37c0dba68be43a6970ea6d8c10))
+* **ads:** full-screen welcome interstitial on cold start ([2aee38d](https://github.com/anime-vsub/app/commit/2aee38d8028d81f550b270981e02274fd825cbc3))
+* **ads:** switch welcome ad to production app-open unit in release ([cf54884](https://github.com/anime-vsub/app/commit/cf54884b147363606f1ff66d77c7231db0b3d0f0))
+* **avs:** bump api_hidden with OkHttp seg-key proof fetch (no WebView for keys) ([4fdda41](https://github.com/anime-vsub/app/commit/4fdda412d36781ad603ee9c5f0e3c8602f311515))
+* **avs:** static layout pv evaluator, bump api_hidden ([9ff8b2d](https://github.com/anime-vsub/app/commit/9ff8b2de8780b29d607ec1db2690a73166ce2b59))
+* wire avs-core Rust library for player decryption ([6f2e5f1](https://github.com/anime-vsub/app/commit/6f2e5f1746439ddc3c487348af5c35bc49f172c9))
+
 # [2.16.0](https://github.com/anime-vsub/app/compare/v2.15.0...v2.16.0) (2026-12-05)
 
 ### Bug Fixes
