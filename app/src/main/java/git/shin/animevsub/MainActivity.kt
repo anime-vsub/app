@@ -45,6 +45,7 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import dagger.hilt.android.AndroidEntryPoint
+import git.shin.animevsub.ads.AppOpenAdManager
 import git.shin.animevsub.data.local.PreferencesManager
 import git.shin.animevsub.data.model.UpdateInfo
 import git.shin.animevsub.data.repository.AnimeRepository
@@ -185,6 +186,12 @@ class MainActivity : ComponentActivity() {
   }
 
   private val intentFlow = MutableStateFlow<Intent?>(null)
+
+  override fun onStart() {
+    super.onStart()
+    // Welcome app-open ad: shown once per cold start when loaded.
+    AppOpenAdManager.showAdIfAvailable(this)
+  }
 
   @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
   override fun onCreate(savedInstanceState: Bundle?) {

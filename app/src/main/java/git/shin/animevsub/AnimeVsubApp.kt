@@ -9,6 +9,7 @@ import coil.ImageLoaderFactory
 import coil.decode.GifDecoder
 import coil.decode.ImageDecoderDecoder
 import dagger.hilt.android.HiltAndroidApp
+import git.shin.animevsub.ads.AppOpenAdManager
 import git.shin.animevsub.data.remote.WebViewCookieJar
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
@@ -32,6 +33,7 @@ class AnimeVsubApp :
     super.onCreate()
     instance = this
     AppIntegrityChecker.checkIntegrity(this)
+    AppOpenAdManager.initialize(this)
   }
 
   override val workManagerConfiguration: Configuration
