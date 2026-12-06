@@ -1,3 +1,9 @@
+## [2.17.1](https://github.com/anime-vsub/app/compare/v2.17.0...v2.17.1) (2026-12-06)
+
+### Bug Fixes
+
+* **avs:** bypass hard Cloudflare 403 blocks + wreq impersonation build ([f178755](https://github.com/anime-vsub/app/commit/f1787554765e06e995ca43a5d6902cb5d786916c))
+
 # [2.17.0](https://github.com/anime-vsub/app/compare/v2.16.0...v2.17.0) (2026-12-06)
 
 ### Bug Fixes
