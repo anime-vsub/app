@@ -244,6 +244,11 @@ class MainActivity : ComponentActivity() {
         else -> isChristmasSeason()
       }
 
+      val adsEnabled by preferencesManager.adsEnabled.collectAsState(initial = true)
+      LaunchedEffect(adsEnabled) {
+        AppOpenAdManager.adsEnabled = adsEnabled
+      }
+
       LaunchedEffect(appLanguage) {
         appLanguage?.let { lang ->
           val currentConfigLang = resources.configuration.locales[0].language

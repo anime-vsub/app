@@ -21,6 +21,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import git.shin.animevsub.ads.BannerAd
 import git.shin.animevsub.data.model.AnimeCard
 import git.shin.animevsub.ui.components.anime.AnimeCardItem
 import git.shin.animevsub.ui.theme.AccentMain
@@ -34,7 +35,8 @@ fun VerticalGridAnimeList(
   isLoadingMore: Boolean = false,
   onLoadMore: () -> Unit,
   contentPadding: PaddingValues = PaddingValues(16.dp),
-  columns: Int
+  columns: Int,
+  adsEnabled: Boolean = false
 ) {
   LaunchedEffect(state.canScrollForward) {
     if (!state.canScrollForward && !isLoadingMore && items.isNotEmpty()) {
@@ -50,12 +52,19 @@ fun VerticalGridAnimeList(
     horizontalArrangement = Arrangement.spacedBy(12.dp),
     verticalArrangement = Arrangement.spacedBy(16.dp)
   ) {
-    items(items) { item ->
-      AnimeCardItem(
-        anime = item,
-        onClick = { onItemClick(item) },
-        showRating = true
-      )
+    items.forEachIndexed { index, item ->
+      if (adsEnabled && index > 0 && index % 12 == 0) {
+        item(key = "ad-$index", span = { GridItemSpan(columns) }) {
+          BannerAd(modifier = Modifier.fillMaxWidth())
+        }
+      }
+      item(key = item.animeId) {
+        AnimeCardItem(
+          anime = item,
+          onClick = { onItemClick(item) },
+          showRating = true
+        )
+      }
     }
 
     if (isLoadingMore) {

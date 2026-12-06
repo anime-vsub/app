@@ -108,6 +108,11 @@ android {
       "ADMOB_APP_OPEN_UNIT_ID",
       "\"ca-app-pub-3940256099942544/9257394042\""
     )
+    buildConfigField(
+      "String",
+      "ADMOB_BANNER_UNIT_ID",
+      "\"ca-app-pub-3940256099942544/6300978111\""
+    )
     manifestPlaceholders["admobAppId"] = "ca-app-pub-3940256099942544~3347511713"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -131,6 +136,11 @@ android {
         "String",
         "ADMOB_APP_OPEN_UNIT_ID",
         "\"ca-app-pub-3134274669927075/8079215852\""
+      )
+      buildConfigField(
+        "String",
+        "ADMOB_BANNER_UNIT_ID",
+        "\"ca-app-pub-3134274669927075/4426381071\""
       )
       manifestPlaceholders["admobAppId"] = "ca-app-pub-3134274669927075~4578954547"
       isMinifyEnabled = true

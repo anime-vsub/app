@@ -319,6 +319,7 @@ class AnimeRepository @Inject constructor(
   val enableNotifications = prefs.enableNotifications
   val appLanguage = prefs.appLanguage
   val developerMode = prefs.developerMode
+  val adsEnabled = prefs.adsEnabled
   val hideDonationPopup = prefs.hideDonationPopup
   val screenTransition = prefs.screenTransition
   val dynamicColor = prefs.dynamicColor
@@ -374,6 +375,7 @@ class AnimeRepository @Inject constructor(
   suspend fun setAppLanguage(value: String) = prefs.setAppLanguage(value)
   suspend fun setAppIcon(value: String) = prefs.setAppIcon(value)
   suspend fun setDeveloperMode(value: Boolean) = prefs.setDeveloperMode(value)
+  suspend fun setAdsEnabled(value: Boolean) = prefs.setAdsEnabled(value)
   suspend fun setHideDonationPopup(value: Boolean) = prefs.setHideDonationPopup(value)
   suspend fun setScreenTransition(value: String) = prefs.setScreenTransition(value)
   suspend fun setDynamicColor(value: Boolean) = prefs.setDynamicColor(value)

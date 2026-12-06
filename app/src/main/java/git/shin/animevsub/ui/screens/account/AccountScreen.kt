@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
 import git.shin.animevsub.R
+import git.shin.animevsub.ads.BannerAd
 import git.shin.animevsub.ui.components.account.FollowHorizontalList
 import git.shin.animevsub.ui.components.account.HistoryHorizontalList
 import git.shin.animevsub.ui.components.account.PlaylistHorizontalList
@@ -252,6 +253,15 @@ fun AccountScreen(
               }
             }
           }
+        }
+
+        if (uiState.adsEnabled) {
+          Spacer(modifier = Modifier.height(16.dp))
+          BannerAd(
+            modifier = Modifier
+              .fillMaxWidth()
+              .padding(horizontal = 16.dp)
+          )
         }
 
         if (uiState.isLoggedIn) {

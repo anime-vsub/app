@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlayCircleFilled
@@ -714,6 +715,13 @@ fun SettingsScreen(
             icon = Icons.Default.VideocamOff,
             checked = uiState.flagSecure,
             onCheckedChange = { viewModel.setFlagSecure(it) }
+          )
+          SettingsToggle(
+            label = stringResource(R.string.ads_enabled),
+            description = stringResource(R.string.ads_enabled_desc),
+            icon = Icons.Default.Star,
+            checked = uiState.adsEnabled,
+            onCheckedChange = { viewModel.setAdsEnabled(it) }
           )
           SettingsToggle(
             label = stringResource(R.string.hide_donation_popups),

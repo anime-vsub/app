@@ -3,6 +3,7 @@ package git.shin.animevsub.ui.screens.search
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import git.shin.animevsub.data.local.PreferencesManager
 import git.shin.animevsub.data.model.AnimeCard
 import git.shin.animevsub.data.model.SearchSuggestion
 import git.shin.animevsub.data.repository.AnimeRepository
@@ -12,6 +13,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -25,7 +27,8 @@ data class SearchUiState(
   val searchHistory: List<String> = emptyList(),
   val currentPage: Int = 1,
   val totalPages: Int = 1,
-  val isRefreshing: Boolean = false
+  val isRefreshing: Boolean = false,
+  val adsEnabled: Boolean = PreferencesManager.DEFAULT_ADS_ENABLED
 )
 
 @HiltViewModel
@@ -40,6 +43,11 @@ class SearchViewModel @Inject constructor(
   private var searchJob: Job? = null
 
   init {
+    viewModelScope.launch {
+      repository.adsEnabled.collect { v ->
+        _uiState.update { it.copy(adsEnabled = v) }
+      }
+    }
     viewModelScope.launch {
       repository.searchHistory.collect { history ->
         _uiState.value = _uiState.value.copy(searchHistory = history.reversed())

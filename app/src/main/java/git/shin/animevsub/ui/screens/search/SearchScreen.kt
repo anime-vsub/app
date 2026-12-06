@@ -149,6 +149,7 @@ fun SearchScreen(
           } else {
             VerticalGridAnimeList(
               items = uiState.searchResults,
+              adsEnabled = uiState.adsEnabled,
               onItemClick = { onNavigateToDetail(it.animeId, null) },
               isLoadingMore = uiState.isLoading,
               onLoadMore = { viewModel.loadMore() },

@@ -28,6 +28,7 @@ data class SettingsUiState(
   val brightnessGesture: Boolean = PreferencesManager.DEFAULT_BRIGHTNESS_GESTURE,
   val appLanguage: String = PreferencesManager.DEFAULT_APP_LANGUAGE,
   val isDeveloperMode: Boolean = PreferencesManager.DEFAULT_DEVELOPER_MODE,
+  val adsEnabled: Boolean = PreferencesManager.DEFAULT_ADS_ENABLED,
   val hideDonationPopup: Boolean = PreferencesManager.DEFAULT_HIDE_DONATION_POPUP,
   val breakReminderEnabled: Boolean = PreferencesManager.DEFAULT_BREAK_REMINDER_ENABLED,
   val breakReminderInterval: Int = PreferencesManager.DEFAULT_BREAK_REMINDER_INTERVAL,
@@ -165,6 +166,11 @@ class SettingsViewModel @Inject constructor(
     viewModelScope.launch {
       repository.developerMode.collect { v ->
         _uiState.update { it.copy(isDeveloperMode = v) }
+      }
+    }
+    viewModelScope.launch {
+      repository.adsEnabled.collect { v ->
+        _uiState.update { it.copy(adsEnabled = v) }
       }
     }
     viewModelScope.launch {
@@ -534,6 +540,10 @@ class SettingsViewModel @Inject constructor(
 
   fun setHideDonationPopup(value: Boolean) {
     viewModelScope.launch { repository.setHideDonationPopup(value) }
+  }
+
+  fun setAdsEnabled(value: Boolean) {
+    viewModelScope.launch { repository.setAdsEnabled(value) }
   }
 
   fun setScreenTransition(value: String) {

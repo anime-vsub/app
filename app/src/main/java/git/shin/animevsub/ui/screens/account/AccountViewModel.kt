@@ -3,6 +3,7 @@ package git.shin.animevsub.ui.screens.account
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import git.shin.animevsub.data.local.PreferencesManager
 import git.shin.animevsub.data.model.AnimeCard
 import git.shin.animevsub.data.model.FilterGroup
 import git.shin.animevsub.data.model.HistoryItem
@@ -35,6 +36,7 @@ data class AccountUiState(
   val playlistsError: String? = null,
   val playlistsNeedLogin: Boolean = false,
   val isRefreshing: Boolean = false,
+  val adsEnabled: Boolean = PreferencesManager.DEFAULT_ADS_ENABLED,
   val followFilterGroups: List<FilterGroup> = emptyList(),
   val followSelectedFilters: List<SelectedFilter> = emptyList(),
   val isFollowFilterLoading: Boolean = false
@@ -53,6 +55,11 @@ class AccountViewModel @Inject constructor(
   val uiEvent = repository.authEvent
 
   init {
+    viewModelScope.launch {
+      repository.adsEnabled.collect { v ->
+        _uiState.update { it.copy(adsEnabled = v) }
+      }
+    }
     viewModelScope.launch {
       repository.isLoggedIn.collect { isLoggedIn ->
         _uiState.update { it.copy(isLoggedIn = isLoggedIn, isAuthReady = true) }

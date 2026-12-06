@@ -39,6 +39,7 @@ class PreferencesManager(private val context: Context) {
     const val DEFAULT_APP_LANGUAGE = "auto"
     const val DEFAULT_LAST_DONATION_ALERT = 0L
     const val DEFAULT_DEVELOPER_MODE = false
+    const val DEFAULT_ADS_ENABLED = true
     const val DEFAULT_HIDE_DONATION_POPUP = false
     const val DEFAULT_SCREEN_TRANSITION = "system"
     const val DEFAULT_DYNAMIC_COLOR = false
@@ -111,6 +112,7 @@ class PreferencesManager(private val context: Context) {
     private val APP_LANGUAGE_KEY = stringPreferencesKey("app_language")
     private val LAST_DONATION_ALERT_KEY = longPreferencesKey("last_donation_alert")
     private val DEVELOPER_MODE_KEY = booleanPreferencesKey("developer_mode")
+    private val ADS_ENABLED_KEY = booleanPreferencesKey("ads_enabled")
     private val HIDE_DONATION_POPUP_KEY = booleanPreferencesKey("hide_donation_popup")
     private val SCREEN_TRANSITION_KEY = stringPreferencesKey("screen_transition")
     private val DYNAMIC_COLOR_KEY = booleanPreferencesKey("dynamic_color")
@@ -164,6 +166,7 @@ class PreferencesManager(private val context: Context) {
   val appLanguage: Flow<String> = context.dataStore.data.map { it[APP_LANGUAGE_KEY] ?: DEFAULT_APP_LANGUAGE }
   val lastDonationAlert: Flow<Long> = context.dataStore.data.map { it[LAST_DONATION_ALERT_KEY] ?: DEFAULT_LAST_DONATION_ALERT }
   val developerMode: Flow<Boolean> = context.dataStore.data.map { it[DEVELOPER_MODE_KEY] ?: DEFAULT_DEVELOPER_MODE }
+  val adsEnabled: Flow<Boolean> = context.dataStore.data.map { it[ADS_ENABLED_KEY] ?: DEFAULT_ADS_ENABLED }
   val hideDonationPopup: Flow<Boolean> = context.dataStore.data.map { it[HIDE_DONATION_POPUP_KEY] ?: DEFAULT_HIDE_DONATION_POPUP }
   val screenTransition: Flow<String> = context.dataStore.data.map { it[SCREEN_TRANSITION_KEY] ?: DEFAULT_SCREEN_TRANSITION }
   val dynamicColor: Flow<Boolean> = context.dataStore.data.map { it[DYNAMIC_COLOR_KEY] ?: DEFAULT_DYNAMIC_COLOR }
@@ -287,6 +290,10 @@ class PreferencesManager(private val context: Context) {
 
   suspend fun setDeveloperMode(value: Boolean) {
     context.dataStore.edit { it[DEVELOPER_MODE_KEY] = value }
+  }
+
+  suspend fun setAdsEnabled(value: Boolean) {
+    context.dataStore.edit { it[ADS_ENABLED_KEY] = value }
   }
 
   suspend fun setHideDonationPopup(value: Boolean) {

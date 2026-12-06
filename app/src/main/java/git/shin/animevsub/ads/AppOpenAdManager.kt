@@ -11,6 +11,9 @@ import com.google.android.gms.ads.LoadAdError
 import com.google.android.gms.ads.MobileAds
 import com.google.android.gms.ads.appopen.AppOpenAd
 import git.shin.animevsub.BuildConfig
+import git.shin.animevsub.data.local.PreferencesManager
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import java.util.concurrent.TimeUnit
 
 /**
@@ -40,18 +43,24 @@ object AppOpenAdManager {
 
   @Volatile private var initialized = false
 
+  /** Master switch from Developer Options; when false no ad is loaded or shown. */
+  @Volatile var adsEnabled = true
+
   fun initialize(context: Context) {
     if (initialized) return
     initialized = true
     val appContext = context.applicationContext
     Thread {
+      adsEnabled = runCatching {
+        runBlocking { PreferencesManager(appContext).adsEnabled.first() }
+      }.getOrDefault(true)
       MobileAds.initialize(appContext)
       Handler(Looper.getMainLooper()).post { loadAd(appContext) }
     }.start()
   }
 
   fun showAdIfAvailable(activity: Activity) {
-    if (shownThisProcess || isShowingAd || activity.isFinishing) return
+    if (!adsEnabled || shownThisProcess || isShowingAd || activity.isFinishing) return
     if (isAdAvailable()) {
       show(activity)
       return
@@ -82,7 +91,7 @@ object AppOpenAdManager {
   }
 
   private fun loadAd(context: Context) {
-    if (isLoadingAd || isAdAvailable()) return
+    if (!adsEnabled || isLoadingAd || isAdAvailable()) return
     isLoadingAd = true
     AppOpenAd.load(
       context,
