@@ -23,6 +23,8 @@ on:
         required: true
       KEYSTORE_PASSWORD:
         required: true
+      AVS_CORE_SECRET:
+        required: false
       ADMOB_APP_ID:
         required: false
       ADMOB_APP_OPEN_UNIT_ID:
@@ -34,6 +36,7 @@ jobs:
   ci:
     runs-on: ubuntu-latest
     env:
+      AVS_CORE_SECRET: ${{ secrets.AVS_CORE_SECRET }}
       ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID }}
       ADMOB_APP_OPEN_UNIT_ID: ${{ secrets.ADMOB_APP_OPEN_UNIT_ID }}
       ADMOB_BANNER_UNIT_ID: ${{ secrets.ADMOB_BANNER_UNIT_ID }}

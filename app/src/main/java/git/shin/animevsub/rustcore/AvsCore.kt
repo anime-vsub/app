@@ -731,6 +731,8 @@ internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
 
 
 
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -746,6 +748,8 @@ internal interface UniffiLib : Library {
         
     }
 
+    fun uniffi_avs_core_fn_func_core_unlock(`proofHex`: RustBuffer.ByValue,`nonceHex`: RustBuffer.ByValue,`package`: RustBuffer.ByValue,`certSha256Hex`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
     fun uniffi_avs_core_fn_func_decrypt_envelope_content(`contentB64`: RustBuffer.ByValue,`stag`: RustBuffer.ByValue,`etag`: RustBuffer.ByValue,`custom`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,`harden`: Byte,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_avs_core_fn_func_decrypt_playlist_text(`body`: RustBuffer.ByValue,`stag`: RustBuffer.ByValue,`etag`: RustBuffer.ByValue,`custom`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,`harden`: Byte,`hardenShadow`: Byte,`origin`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -878,6 +882,8 @@ internal interface UniffiLib : Library {
     ): Unit
     fun ffi_avs_core_rust_future_complete_void(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    fun uniffi_avs_core_checksum_func_core_unlock(
+    ): Short
     fun uniffi_avs_core_checksum_func_decrypt_envelope_content(
     ): Short
     fun uniffi_avs_core_checksum_func_decrypt_playlist_text(
@@ -915,6 +921,9 @@ private fun uniffiCheckContractApiVersion(lib: UniffiLib) {
 
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: UniffiLib) {
+    if (lib.uniffi_avs_core_checksum_func_core_unlock() != 55044.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_avs_core_checksum_func_decrypt_envelope_content() != 25148.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1317,6 +1326,20 @@ public object FfiConverterOptionalTypePvResult: FfiConverterRustBuffer<PvResult?
         }
     }
 }
+        /**
+         * Establish the unlocked session used by all other exports.
+         * `proof_hex` must be HMAC-SHA256(secret,
+         * "avs-core-v1|<package>|<certSha256Hex>|<nonceHex>") hex-encoded.
+         */ fun `coreUnlock`(`proofHex`: kotlin.String, `nonceHex`: kotlin.String, `package`: kotlin.String, `certSha256Hex`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_avs_core_fn_func_core_unlock(
+        FfiConverterString.lower(`proofHex`),FfiConverterString.lower(`nonceHex`),FfiConverterString.lower(`package`),FfiConverterString.lower(`certSha256Hex`),_status)
+}
+    )
+    }
+    
+
     @Throws(AvsException::class) fun `decryptEnvelopeContent`(`contentB64`: kotlin.String, `stag`: kotlin.String, `etag`: kotlin.String, `custom`: kotlin.String, `id`: kotlin.String, `harden`: kotlin.Boolean): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCallWithError(AvsException) { _status ->

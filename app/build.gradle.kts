@@ -1,4 +1,5 @@
 import java.security.MessageDigest
+import java.util.Base64
 import java.util.Properties
 
 plugins {
@@ -77,6 +78,17 @@ android {
 
   // AdMob ids: environment (GitHub secrets in CI) wins over build-type defaults.
   val envAdmobAppId = System.getenv("ADMOB_APP_ID")?.takeIf { it.isNotBlank() }
+  // avs-core unlock secret: env (CI) wins, then local.properties, then the
+  // public dev fallback (must match avs-core build.rs fallback). Stored in
+  // BuildConfig as two XOR-0x5A shares (even/odd bytes), never plaintext.
+  val avsCoreSecret = System.getenv("AVS_CORE_SECRET")?.takeIf { it.isNotBlank() }
+    ?: localProperties.getProperty("AVS_CORE_SECRET")?.takeIf { it.isNotBlank() }
+    ?: "avs-core-dev-only-secret-change-me"
+  val avsSecretBytes = avsCoreSecret.toByteArray(Charsets.UTF_8)
+  val avsSecretEven = avsSecretBytes.filterIndexed { i, _ -> i % 2 == 0 }
+    .map { (it.toInt() xor 0x5A).toByte() }.toByteArray()
+  val avsSecretOdd = avsSecretBytes.filterIndexed { i, _ -> i % 2 == 1 }
+    .map { (it.toInt() xor 0x5A).toByte() }.toByteArray()
   val envAdmobAppOpenUnitId = System.getenv("ADMOB_APP_OPEN_UNIT_ID")?.takeIf { it.isNotBlank() }
   val envAdmobBannerUnitId = System.getenv("ADMOB_BANNER_UNIT_ID")?.takeIf { it.isNotBlank() }
 
@@ -119,6 +131,16 @@ android {
       "\"${envAdmobBannerUnitId ?: "ca-app-pub-3940256099942544/6300978111"}\""
     )
     manifestPlaceholders["admobAppId"] = envAdmobAppId ?: "ca-app-pub-3940256099942544~3347511713"
+    buildConfigField(
+      "String",
+      "AVS_SECRET_EVEN_B64",
+      "\"${Base64.getEncoder().encodeToString(avsSecretEven)}\""
+    )
+    buildConfigField(
+      "String",
+      "AVS_SECRET_ODD_B64",
+      "\"${Base64.getEncoder().encodeToString(avsSecretOdd)}\""
+    )
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     vectorDrawables {

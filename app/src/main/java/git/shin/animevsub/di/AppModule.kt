@@ -90,11 +90,12 @@ object AppModule {
   @Provides
   @Singleton
   fun provideAnimeDataSource(
+    @ApplicationContext context: Context,
     client: OkHttpClient,
     json: Json,
     apiStorage: ApiStorage,
     cloudflareManager: CloudflareManager
-  ): AnimeDataSource = AnimeApi(client, json, apiStorage, cloudflareManager)
+  ): AnimeDataSource = AnimeApi(context, client, json, apiStorage, cloudflareManager)
 
   @Provides
   @Singleton

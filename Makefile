@@ -115,11 +115,14 @@ avs-native:
 	@command -v cargo-ndk >/dev/null 2>&1 || { echo "cargo-ndk not found; run: cargo install cargo-ndk" >&2; exit 1; }
 	@test -d "$(WARP_NDK_HOME)" || { echo "Android NDK not found at $(WARP_NDK_HOME); set WARP_NDK_HOME or SDK_DIR" >&2; exit 1; }
 	@test -f avs-core/Cargo.toml || { echo "avs-core submodule missing; run: git submodule update --init avs-core" >&2; exit 1; }
+	@export AVS_CORE_SECRET=$${AVS_CORE_SECRET:-$(shell grep -s '^AVS_CORE_SECRET=' local.properties | cut -d= -f2-)}; \
 	cd avs-core && \
 	  ANDROID_NDK_HOME="$(WARP_NDK_HOME)" \
 	  CARGO_TARGET_DIR="$(AVS_TARGET_DIR)" \
 	  RUSTFLAGS="$(WARP_RUSTFLAGS)" \
-	  cargo ndk $(AVS_TARGET_FLAGS) -o ../app/src/main/jniLibs build --release --lib --features uniffi
+	  cargo ndk $(AVS_TARGET_FLAGS) -o ../app/src/main/jniLibs build --release --lib --features uniffi,flow-obfuscate
+	@# Strip symbols/debug info from the copied libraries.
+	@find app/src/main/jniLibs -name 'libavs_core.so' -exec $(WARP_NDK_HOME)/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip --strip-all {} +
 
 # Only needed when the exported uniffi API changes.
 avs-bindings:

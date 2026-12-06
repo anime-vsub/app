@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.viewinterop.AndroidView
@@ -24,9 +25,9 @@ import git.shin.animevsub.BuildConfig
 fun BannerAd(modifier: Modifier = Modifier) {
   val context = LocalContext.current
   val lifecycleOwner = LocalLifecycleOwner.current
-  val adView = remember {
+  val widthDp = LocalConfiguration.current.screenWidthDp
+  val adView = remember(widthDp) {
     AdView(context).apply {
-      val widthDp = context.resources.configuration.screenWidthDp
       setAdSize(AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(context, widthDp))
       adUnitId = BuildConfig.ADMOB_BANNER_UNIT_ID
       loadAd(AdRequest.Builder().build())
