@@ -1,3 +1,9 @@
+## [2.18.4](https://github.com/anime-vsub/app/compare/v2.18.3...v2.18.4) (2026-12-07)
+
+### Bug Fixes
+
+* **avs:** log rendered-player timeout (api_hidden bump) ([e264229](https://github.com/anime-vsub/app/commit/e264229b55f57854eae1e990512beaf95103162e))
+
 ## [2.18.3](https://github.com/anime-vsub/app/compare/v2.18.2...v2.18.3) (2026-12-07)
 
 ### Bug Fixes
