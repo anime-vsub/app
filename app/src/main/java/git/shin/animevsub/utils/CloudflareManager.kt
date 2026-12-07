@@ -28,6 +28,9 @@ class CloudflareManager @Inject constructor(
   companion object {
     const val DEFAULT_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36"
 
+    /** Decrypted-playlist cache lifetime: 60 days. */
+    const val PLAYLIST_CACHE_TTL_MS: Long = 60L * 24 * 60 * 60 * 1000
+
     @Volatile
     private var instance: CloudflareManager? = null
 
@@ -330,6 +333,49 @@ class CloudflareManager @Inject constructor(
   private fun segKeyFileByIndex(fileId: String, index: Int): java.io.File {
     val safeId = "$fileId-$index".replace(Regex("[^0-9a-zA-Z_-]"), "_")
     return java.io.File(context.cacheDir, "avs-seg-key-$safeId.bin")
+  }
+
+  /**
+   * Decrypted playlist (seg-key URIs still original) cached per
+   * player file id, so later plays skip the player fetch, pv
+   * evaluation and envelope decryption entirely. Segment
+   * placeholder URLs in the cached text decrypt locally, and
+   * seg-keys resolve from the per-index cache above.
+   */
+  fun cachedPlaylist(fileId: String): String? {
+    val file = playlistCacheFile(fileId)
+    if (!file.exists() || file.length() == 0L) return null
+    // Entries live for 60 days; an expired seg-key token inside a
+    // cached playlist self-invalidates on use (key resolution
+    // fails, entry dropped, full flow reruns).
+    if (System.currentTimeMillis() - file.lastModified() > PLAYLIST_CACHE_TTL_MS) {
+      file.delete()
+      return null
+    }
+    return try {
+      file.readText(Charsets.UTF_8)
+    } catch (e: Exception) {
+      null
+    }
+  }
+
+  /** Persist the decrypted playlist text for [fileId]. */
+  fun cachePlaylist(fileId: String, content: String) {
+    try {
+      playlistCacheFile(fileId).writeText(content, Charsets.UTF_8)
+    } catch (e: Exception) {
+      // Cache is best-effort; playback works without it.
+    }
+  }
+
+  /** Drop the cached decrypted playlist for [fileId]. */
+  fun deleteCachedPlaylist(fileId: String) {
+    playlistCacheFile(fileId).delete()
+  }
+
+  private fun playlistCacheFile(fileId: String): java.io.File {
+    val safeId = fileId.replace(Regex("[^0-9a-zA-Z_-]"), "_")
+    return java.io.File(context.cacheDir, "avs-playlist-$safeId.m3u8")
   }
 
   /**
