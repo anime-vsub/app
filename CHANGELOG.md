@@ -1,3 +1,9 @@
+# [2.18.0](https://github.com/anime-vsub/app/compare/v2.17.2...v2.18.0) (2026-12-07)
+
+### Features
+
+* **avs:** build libavs_core.so for armeabi-v7a as well ([beeb838](https://github.com/anime-vsub/app/commit/beeb8383b1fc1722a8bfeef452f1b9d4e953b4af))
+
 ## [2.17.2](https://github.com/anime-vsub/app/compare/v2.17.1...v2.17.2) (2026-12-07)
 
 ### Bug Fixes
