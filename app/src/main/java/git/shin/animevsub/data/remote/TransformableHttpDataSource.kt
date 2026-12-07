@@ -1,6 +1,7 @@
 package git.shin.animevsub.data.remote
 
 import android.net.Uri
+import android.util.Log
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultHttpDataSource
@@ -44,7 +45,12 @@ class TransformableHttpDataSource(
       .setUri(Uri.parse(uri))
       .build()
 
-    val delegateLength = delegate.open(resolvedSpec)
+    val delegateLength = try {
+      delegate.open(resolvedSpec)
+    } catch (e: Exception) {
+      Log.w("AvsCore", "segment open failed (${e.message}) for $uri", e)
+      throw e
+    }
     isDelegateOpened = true
 
     val streamingInterceptor = dataInterceptor as? StreamingSegmentInterceptor
