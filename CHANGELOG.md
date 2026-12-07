@@ -1,3 +1,9 @@
+## [2.17.2](https://github.com/anime-vsub/app/compare/v2.17.1...v2.17.2) (2026-12-07)
+
+### Bug Fixes
+
+* **avs:** package libc++_shared.so with libavs_core.so ([f7d6970](https://github.com/anime-vsub/app/commit/f7d6970c24dcce605de1dd2ad8d9eefc25eab9ce))
+
 ## [2.17.1](https://github.com/anime-vsub/app/compare/v2.17.0...v2.17.1) (2026-12-06)
 
 ### Bug Fixes
