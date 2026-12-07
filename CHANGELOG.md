@@ -1,3 +1,9 @@
+## [2.18.3](https://github.com/anime-vsub/app/compare/v2.18.2...v2.18.3) (2026-12-07)
+
+### Bug Fixes
+
+* **avs:** WebView-render fallback for player extract (api_hidden bump) ([e2f6be3](https://github.com/anime-vsub/app/commit/e2f6be308a564fedfddca5de7799837116b6186f))
+
 ## [2.18.2](https://github.com/anime-vsub/app/compare/v2.18.1...v2.18.2) (2026-12-07)
 
 ### Bug Fixes
