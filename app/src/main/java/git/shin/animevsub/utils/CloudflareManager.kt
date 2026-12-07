@@ -169,6 +169,106 @@ class CloudflareManager @Inject constructor(
     result
   }
 
+  /**
+   * Load [url] in a headless WebView and harvest the rendered
+   * document plus the player's pv/sk/kw globals. Last-resort
+   * fallback for the player page fetch: when neither the
+   * impersonating client nor OkHttp can get past the edge (403),
+   * a real rendered page still can, mirroring the desktop
+   * extension's tab harvest. Returns null on timeout/challenge.
+   */
+  suspend fun loadRenderedPlayer(url: String): RenderedPlayer? = withContext(Dispatchers.Main) {
+    val deferred = CompletableDeferred<RenderedPlayer?>()
+    val handler = Handler(Looper.getMainLooper())
+    WebView.setWebContentsDebuggingEnabled(false)
+    val challengeCheckJs = "(function() { " +
+      "return document.title.includes('Just a moment') || " +
+      "document.title.includes('Attention Required') || " +
+      "document.body.innerText.includes('cf-challenge') || " +
+      "document.body.innerText.includes('ray-id') || " +
+      "document.body.innerText.includes('you have been blocked') || " +
+      "document.body.innerText.includes('Error code: 1020') || " +
+      "document.querySelector('.captcha-placeholder') !== null;" +
+      "})()"
+    val harvestJs = "(function(){try{return JSON.stringify(" +
+      "[document.documentElement.outerHTML, window._avsPv||'', window._avsSk||'', window._avsKw||''])}catch(e){return ''}})()"
+    val webView = WebView(context).apply {
+      settings.javaScriptEnabled = true
+      settings.domStorageEnabled = true
+      settings.userAgentString = currentUserAgent()
+      webViewClient = object : WebViewClient() {
+        private var checkJob: Runnable? = null
+
+        override fun onPageFinished(view: WebView?, finishedUrl: String?) {
+          super.onPageFinished(view, finishedUrl)
+          scheduleCheck(view)
+        }
+
+        private fun scheduleCheck(view: WebView?) {
+          checkJob?.let { handler.removeCallbacks(it) }
+          val runnable = object : Runnable {
+            override fun run() {
+              view?.evaluateJavascript(challengeCheckJs) { result ->
+                if (result == "false") {
+                  harvest(view)
+                } else {
+                  handler.postDelayed(this, 2000)
+                }
+              }
+            }
+          }
+          checkJob = runnable
+          handler.postDelayed(runnable, 2000)
+        }
+
+        private fun harvest(view: WebView?) {
+          view?.evaluateJavascript(harvestJs) { result ->
+            deferred.complete(parseRenderedPlayer(result))
+          } ?: deferred.complete(null)
+        }
+      }
+    }
+
+    webView.loadUrl(url)
+
+    handler.postDelayed({
+      if (!deferred.isCompleted) {
+        deferred.complete(null)
+      }
+    }, 45000)
+
+    try {
+      deferred.await()
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      null
+    } finally {
+      webView.stopLoading()
+      webView.destroy()
+    }
+  }
+
+  private fun parseRenderedPlayer(result: String?): RenderedPlayer? {
+    if (result.isNullOrBlank() || result == "null") return null
+    return try {
+      val arr = org.json.JSONArray(result)
+      val html = arr.optString(0)
+      if (html.isEmpty()) {
+        null
+      } else {
+        RenderedPlayer(
+          html = html,
+          pv = arr.optString(1).ifEmpty { null },
+          sk = arr.optString(2).ifEmpty { null },
+          kw = arr.optString(3).ifEmpty { null }
+        )
+      }
+    } catch (e: Exception) {
+      null
+    }
+  }
+
   fun onBypassCompleted(url: String) {
     print(url)
     currentDeferred?.complete(true)
@@ -620,6 +720,14 @@ class CloudflareManager @Inject constructor(
     return isEdgeBlock || hasCfHeaders || hasKeywords || isJsRedirect
   }
 }
+
+/** Rendered player page harvested from a headless WebView. */
+data class RenderedPlayer(
+  val html: String,
+  val pv: String?,
+  val sk: String?,
+  val kw: String?
+)
 
 /** Result of capturing seg-key keys from a JWPlayer session. */
 data class CapturedSegKeys(
