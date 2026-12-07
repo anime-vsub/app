@@ -1,3 +1,9 @@
+## [2.18.2](https://github.com/anime-vsub/app/compare/v2.18.1...v2.18.2) (2026-12-07)
+
+### Bug Fixes
+
+* **avs:** decrypted-playlist cache (api_hidden bump) ([086e5c2](https://github.com/anime-vsub/app/commit/086e5c26b9902c3435dfa6caad624d45ad109815))
+
 ## [2.18.1](https://github.com/anime-vsub/app/compare/v2.18.0...v2.18.1) (2026-12-07)
 
 ### Bug Fixes
