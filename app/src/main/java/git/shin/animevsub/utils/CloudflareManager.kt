@@ -2,6 +2,7 @@ package git.shin.animevsub.utils
 
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -233,6 +234,7 @@ class CloudflareManager @Inject constructor(
 
     handler.postDelayed({
       if (!deferred.isCompleted) {
+        Log.w("AvsCore", "loadRenderedPlayer timed out (challenge persists) for $url")
         deferred.complete(null)
       }
     }, 45000)
