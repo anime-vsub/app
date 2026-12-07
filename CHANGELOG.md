@@ -1,3 +1,9 @@
+## [2.18.5](https://github.com/anime-vsub/app/compare/v2.18.4...v2.18.5) (2026-12-07)
+
+### Bug Fixes
+
+* **avs:** log segment open failures (api_hidden bump) ([4e9fb91](https://github.com/anime-vsub/app/commit/4e9fb918590d141d8e5448985106234da7af20b1))
+
 ## [2.18.4](https://github.com/anime-vsub/app/compare/v2.18.3...v2.18.4) (2026-12-07)
 
 ### Bug Fixes
