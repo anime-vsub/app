@@ -123,6 +123,18 @@ avs-native:
 	  cargo ndk $(AVS_TARGET_FLAGS) -o ../app/src/main/jniLibs build --release --lib --features uniffi,flow-obfuscate,http
 	@# Strip symbols/debug info from the copied libraries.
 	@find app/src/main/jniLibs -name 'libavs_core.so' -exec $(WARP_NDK_HOME)/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip --strip-all {} +
+	@# libavs_core.so (wreq/BoringSSL) has a DT_NEEDED on libc++_shared.so;
+	@# copy it from the NDK sysroot so Gradle packages it into the APK.
+	@for abi in $(AVS_ABIS); do \
+	  case $$abi in \
+	    arm64-v8a) triple=aarch64-linux-android ;; \
+	    x86_64) triple=x86_64-linux-android ;; \
+	    armeabi-v7a) triple=arm-linux-androideabi ;; \
+	    *) echo "unknown ABI $$abi" >&2; exit 1 ;; \
+	  esac; \
+	  mkdir -p app/src/main/jniLibs/$$abi; \
+	  cp "$(WARP_NDK_HOME)/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/$$triple/libc++_shared.so" app/src/main/jniLibs/$$abi/; \
+	done
 
 # Only needed when the exported uniffi API changes.
 avs-bindings:
