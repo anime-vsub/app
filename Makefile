@@ -106,7 +106,7 @@ warp-bindings:
 	    --no-format
 
 # --- avs-core native library (submodule, anime-vsub/avs-core) --------------
-AVS_ABIS ?= arm64-v8a x86_64
+AVS_ABIS ?= arm64-v8a armeabi-v7a x86_64
 AVS_TARGET_DIR ?= $(or $(CARGO_TARGET_DIR),$(CURDIR)/avs-core/target)
 AVS_TARGET_FLAGS ?= $(foreach abi,$(AVS_ABIS),-t $(abi))
 
