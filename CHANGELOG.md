@@ -1,3 +1,10 @@
+## [2.18.6](https://github.com/anime-vsub/app/compare/v2.18.5...v2.18.6) (2026-12-08)
+
+### Bug Fixes
+
+* **pv:** bump avs-core for attribute substring selector support ([8b2c292](https://github.com/anime-vsub/app/commit/8b2c292ab358bb11c20fda3abe44445c6ba2a083))
+* **pv:** bump avs-core for dom_query selector engine ([f67594a](https://github.com/anime-vsub/app/commit/f67594a1235cf741a6bce0dcf862a19cf171cde5))
+
 ## [2.18.5](https://github.com/anime-vsub/app/compare/v2.18.4...v2.18.5) (2026-12-07)
 
 ### Bug Fixes
