@@ -165,6 +165,7 @@ class DetailViewModel @Inject constructor(
     private const val CHAPTER_LOAD_TIMEOUT_MS = 45_000L
     private const val INITIAL_CHAPTER_LOOKUP_TIMEOUT_MS = 5_000L
     private const val SERVER_LOAD_TIMEOUT_MS = 30_000L
+
     // Outer ceiling for the whole player-link flow. The inner
     // fallbacks (impersonated fetch -> OkHttp -> headless WebView
     // render harvest, up to ~45s for the render alone) can exceed
@@ -172,6 +173,7 @@ class DetailViewModel @Inject constructor(
     // calls run under a longer budget and the outer timeout only
     // guards against a truly wedged pipeline.
     private const val PLAYER_LINK_TIMEOUT_MS = 90_000L
+
     // Inner transports keep their own bounded slices inside
     // AnimeApiCore (impersonated fetch, OkHttp rotation, WebView
     // render harvest); the outer ceiling above only needs to
