@@ -1,3 +1,9 @@
+## [2.18.7](https://github.com/anime-vsub/app/compare/v2.18.6...v2.18.7) (2026-12-08)
+
+### Bug Fixes
+
+* **pv:** ship avs-core pv shim DOM expansion ([76c5e6d](https://github.com/anime-vsub/app/commit/76c5e6d4f8dd2655eb3b0d6f3c63fe368a128a0e))
+
 ## [2.18.6](https://github.com/anime-vsub/app/compare/v2.18.5...v2.18.6) (2026-12-08)
 
 ### Bug Fixes
