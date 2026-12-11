@@ -1,3 +1,9 @@
+## [2.18.8](https://github.com/anime-vsub/app/compare/v2.18.7...v2.18.8) (2026-12-11)
+
+### Bug Fixes
+
+* **player:** raise player-link timeout above fallback budget ([39ed521](https://github.com/anime-vsub/app/commit/39ed5211c7490a3c87ada8014faf860a658717d7))
+
 ## [2.18.7](https://github.com/anime-vsub/app/compare/v2.18.6...v2.18.7) (2026-12-08)
 
 ### Bug Fixes
