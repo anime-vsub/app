@@ -1,3 +1,9 @@
+## [2.18.9](https://github.com/anime-vsub/app/compare/v2.18.8...v2.18.9) (2026-12-16)
+
+### Bug Fixes
+
+* **player:** capture seg-keys directly without playing JWPlayer ([1fce849](https://github.com/anime-vsub/app/commit/1fce849675c642d2d72cc6827846cbb257accfd7))
+
 ## [2.18.8](https://github.com/anime-vsub/app/compare/v2.18.7...v2.18.8) (2026-12-11)
 
 ### Bug Fixes
