@@ -2,6 +2,7 @@ package git.shin.animevsub.ui.components.dialogs
 
 import android.annotation.SuppressLint
 import android.view.ViewGroup
+import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -236,6 +237,20 @@ fun CloudflareBypassDialog(
                     //  !title.contains("Just a moment", ignoreCase = true) &&
                     //  !title.contains("Cloudflare", ignoreCase = true)
                     if (!title.isNullOrEmpty() && title.contains("Solved 0x0000", ignoreCase = true)) {
+                      onResult(url)
+                    }
+                    // Modern Turnstile flows never show the Solved
+                    // title; they navigate to the real page once the
+                    // clearance cookie is issued. Close the dialog
+                    // then instead of leaving it to a manual dismiss.
+                    val isChallengeTitle = title.isNullOrEmpty() ||
+                      title.contains("Just a moment", ignoreCase = true) ||
+                      title.contains("Chờ một chút", ignoreCase = true) ||
+                      title.contains("Cloudflare", ignoreCase = true)
+                    val cleared = runCatching {
+                      CookieManager.getInstance().getCookie(url ?: "")?.contains("cf_clearance") == true
+                    }.getOrDefault(false)
+                    if (!isChallengeTitle && cleared) {
                       onResult(url)
                     }
                   }
