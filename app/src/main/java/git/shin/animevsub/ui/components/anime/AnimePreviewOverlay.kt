@@ -1,10 +1,15 @@
 package git.shin.animevsub.ui.components.anime
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -19,6 +24,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -45,13 +51,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -77,11 +84,12 @@ import java.util.Locale
 import kotlinx.coroutines.launch
 
 /**
- * iOS-style long-press preview: the pressed card's poster flies/grows
- * from its on-screen rect into a centered preview card (spring), with
- * the info text fading in once the flight is mostly done. Dismissing
- * (tap outside, back, or "Xem ngay") reverses the same animation back
- * into the card. Mirrors the desktop web hover card content.
+ * iOS-style long-press preview. The pressed card lifts out of place:
+ * the poster grows from its pressed rect keeping its own aspect ratio
+ * (re-laid-out at the new size, never stretched), the card widens a
+ * little and the info block grows out underneath it, like a context
+ * menu preview. Dismissing reverses the same motion back into the
+ * card. Content mirrors the desktop web hover card.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -93,6 +101,7 @@ fun AnimePreviewOverlay(
 ) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
+  val density = LocalDensity.current
   val imageRequest = remember(anime.image) {
     ImageRequest.Builder(context)
       .data(anime.image)
@@ -113,7 +122,7 @@ fun AnimePreviewOverlay(
     if (closing) return
     closing = true
     scope.launch {
-      progress.animateTo(0f, tween(240, easing = FastOutSlowInEasing))
+      progress.animateTo(0f, tween(260, easing = FastOutSlowInEasing))
       onDismiss()
       if (openDetail) onOpenDetail(anime)
     }
@@ -122,81 +131,81 @@ fun AnimePreviewOverlay(
   LaunchedEffect(Unit) {
     progress.animateTo(
       1f,
-      spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow)
+      spring(dampingRatio = 0.88f, stiffness = Spring.StiffnessMedium)
     )
   }
 
   Popup(properties = PopupProperties(focusable = true), onDismissRequest = { dismiss(false) }) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-      val availableWidth = maxWidth
-      val targetCardWidth = (availableWidth * 0.86f).let { w -> if (w < 360.dp) w else 360.dp }
       val t = progress.value
-      val windowW = constraints.maxWidth.toFloat()
-      val windowH = constraints.maxHeight.toFloat()
-      val cardW = cardSize.width.toFloat()
-      val cardH = cardSize.height.toFloat()
-      val animatedScaleX = if (cardW > 0f) {
-        lerpFloat((originRect.width / cardW).coerceIn(0.05f, 1f), 1f, t)
-      } else {
-        1f
-      }
-      val animatedScaleY = if (cardH > 0f) {
-        lerpFloat((originRect.height / cardH).coerceIn(0.05f, 1f), 1f, t)
-      } else {
-        1f
-      }
-      val originCx = originRect.left + originRect.width / 2f
-      val originCy = originRect.top + originRect.height / 2f
-      val tx = (1f - t) * (originCx - windowW / 2f)
-      val ty = (1f - t) * (originCy - windowH / 2f)
-      // Text lags behind the poster flight, and fades first on the way back.
-      val textAlpha = ((t - 0.45f) / 0.55f).coerceIn(0f, 1f)
+      val screenW = constraints.maxWidth.toFloat()
+      val screenH = constraints.maxHeight.toFloat()
+      val margin = with(density) { 16.dp.toPx() }
 
+      // Poster keeps the pressed poster's aspect at every size, so the
+      // image is re-laid-out (sharp) instead of being stretched.
+      val originAspect = if (originRect.width > 0f) originRect.height / originRect.width else 1.5f
+      val maxCardW = minOf(screenW * 0.84f, with(density) { 320.dp.toPx() })
+      val targetCardW = minOf(originRect.width * 1.45f, maxCardW).coerceAtLeast(originRect.width)
+      val cardWidthPx = lerpFloat(originRect.width, targetCardW, t)
+      val posterHeightPx = cardWidthPx * originAspect
+
+      val originCx = originRect.left + originRect.width / 2f
+      val cardLeft = (originCx - cardWidthPx / 2f).coerceIn(margin, (screenW - margin - cardWidthPx).coerceAtLeast(margin))
+      val cardHeightPx = cardSize.height.toFloat()
+      val growUpwards = originRect.top + originRect.height / 2f > screenH / 2f
+      val cardTop = if (growUpwards && cardHeightPx > 0f) {
+        (originRect.bottom - cardHeightPx).coerceIn(margin, (screenH - margin - cardHeightPx).coerceAtLeast(margin))
+      } else {
+        (originRect.top - with(density) { 4.dp.toPx() }).coerceIn(margin, (screenH - margin - posterHeightPx).coerceAtLeast(margin))
+      }
+
+      // Dim backdrop; tapping it dismisses.
       Box(
         modifier = Modifier
           .fillMaxSize()
-          .background(Color.Black.copy(alpha = 0.65f * t))
+          .background(Color.Black.copy(alpha = 0.6f * t))
           .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
             dismiss(false)
           }
       )
 
-      Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center
+      Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
+        shadowElevation = (18f * t).dp,
+        modifier = Modifier
+          .offset { IntOffset(cardLeft.toInt(), cardTop.toInt()) }
+          .width(with(density) { cardWidthPx.toDp() })
+          .onSizeChanged { cardSize = it }
+          .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
       ) {
-        Surface(
-          shape = RoundedCornerShape(20.dp),
-          color = MaterialTheme.colorScheme.surface,
-          shadowElevation = 12.dp,
-          modifier = Modifier
-            .width(targetCardWidth)
-            .onSizeChanged { cardSize = it }
-            .graphicsLayer {
-              translationX = tx
-              translationY = ty
-              scaleX = animatedScaleX
-              scaleY = animatedScaleY
-              alpha = if (t < 0.05f) 0f else 1f
-            }
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
-        ) {
-          Column {
-            AsyncImage(
-              model = imageRequest,
-              contentDescription = anime.name,
-              contentScale = ContentScale.Crop,
-              modifier = Modifier
-                .fillMaxWidth()
-                .height(190.dp)
-                .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
-            )
+        Column {
+          AsyncImage(
+            model = imageRequest,
+            contentDescription = anime.name,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+              .fillMaxWidth()
+              .height(with(density) { posterHeightPx.toDp() })
+              .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
+          )
 
+          AnimatedVisibility(
+            visible = t > 0.35f,
+            enter = expandVertically(
+              expandFrom = Alignment.Top,
+              animationSpec = spring(dampingRatio = 0.88f, stiffness = Spring.StiffnessMedium)
+            ) + fadeIn(tween(220)),
+            exit = shrinkVertically(
+              shrinkTowards = Alignment.Top,
+              animationSpec = tween(200, easing = FastOutSlowInEasing)
+            ) + fadeOut(tween(160))
+          ) {
             Column(
               modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .graphicsLayer { alpha = textAlpha }
                 .padding(18.dp)
             ) {
               Text(
