@@ -23,12 +23,18 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -64,7 +70,7 @@ fun AnimeCardItem(
   showQuality: Boolean = true,
   trendingIndex: Int? = null,
   showRating: Boolean = false,
-  onLongClick: (() -> Unit)? = null
+  onLongClick: ((Rect) -> Unit)? = null
 ) {
   val context = LocalContext.current
   val imageRequest = remember(anime.image) {
@@ -80,6 +86,7 @@ fun AnimeCardItem(
   }
 
   val hapticFeedback = LocalHapticFeedback.current
+  var posterBounds by remember { mutableStateOf(Rect.Zero) }
 
   Column(
     modifier = modifier
@@ -90,7 +97,7 @@ fun AnimeCardItem(
             onClick = onClick,
             onLongClick = {
               hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
-              onLongClick()
+              onLongClick(posterBounds)
             }
           )
         } else {
@@ -103,6 +110,7 @@ fun AnimeCardItem(
         .fillMaxWidth()
         .aspectRatio(2f / 3f)
         .clip(RoundedCornerShape(8.dp))
+        .onGloballyPositioned { posterBounds = it.boundsInWindow() }
         .then(
           if (isChristmasThemeActive()) {
             Modifier.border(

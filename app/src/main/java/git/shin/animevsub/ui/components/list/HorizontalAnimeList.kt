@@ -22,7 +22,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import git.shin.animevsub.ui.components.anime.AnimePreviewSheet
+import androidx.compose.ui.geometry.Rect
+import git.shin.animevsub.ui.components.anime.AnimePreviewOverlay
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,7 +55,7 @@ fun HorizontalAnimeList(
   state: LazyListState = rememberLazyListState()
 ) {
   val scope = rememberCoroutineScope()
-  var previewAnime by remember { mutableStateOf<AnimeCard?>(null) }
+  var preview by remember { mutableStateOf<Pair<AnimeCard, Rect>?>(null) }
   val now = LocalDateTime.now()
   val locale = LocalConfiguration.current.locales[0]
 
@@ -73,7 +74,7 @@ fun HorizontalAnimeList(
           trendingIndex = if (showTrending) index + 1 else null,
           showRating = showRating,
           modifier = Modifier.width(110.dp),
-          onLongClick = { previewAnime = anime }
+          onLongClick = { preview = anime to it }
         )
       }
 
@@ -167,12 +168,13 @@ fun HorizontalAnimeList(
     }
   }
 
-  previewAnime?.let { anime ->
-    AnimePreviewSheet(
+  preview?.let { (anime, originRect) ->
+    AnimePreviewOverlay(
       anime = anime,
-      onDismiss = { previewAnime = null },
+      originRect = originRect,
+      onDismiss = { preview = null },
       onOpenDetail = {
-        previewAnime = null
+        preview = null
         onItemClick(it)
       }
     )

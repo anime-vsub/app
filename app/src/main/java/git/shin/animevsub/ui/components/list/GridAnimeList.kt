@@ -12,7 +12,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import git.shin.animevsub.ui.components.anime.AnimePreviewSheet
+import androidx.compose.ui.geometry.Rect
+import git.shin.animevsub.ui.components.anime.AnimePreviewOverlay
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import git.shin.animevsub.data.model.AnimeCard
@@ -29,7 +30,7 @@ fun GridAnimeList(
   modifier: Modifier = Modifier,
   columns: Int
 ) {
-  var previewAnime by remember { mutableStateOf<AnimeCard?>(null) }
+  var preview by remember { mutableStateOf<Pair<AnimeCard, Rect>?>(null) }
 
   Column(
     modifier = modifier
@@ -47,7 +48,7 @@ fun GridAnimeList(
             anime = item,
             onClick = { onItemClick(item) },
             modifier = Modifier.weight(1f),
-            onLongClick = { previewAnime = item }
+            onLongClick = { preview = item to it }
           )
         }
         // Fill remaining space if row is not full
@@ -63,12 +64,13 @@ fun GridAnimeList(
     }
   }
 
-  previewAnime?.let { anime ->
-    AnimePreviewSheet(
+  preview?.let { (anime, originRect) ->
+    AnimePreviewOverlay(
       anime = anime,
-      onDismiss = { previewAnime = null },
+      originRect = originRect,
+      onDismiss = { preview = null },
       onOpenDetail = {
-        previewAnime = null
+        preview = null
         onItemClick(it)
       }
     )

@@ -22,7 +22,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import git.shin.animevsub.ui.components.anime.AnimePreviewSheet
+import androidx.compose.ui.geometry.Rect
+import git.shin.animevsub.ui.components.anime.AnimePreviewOverlay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -43,7 +44,7 @@ fun VerticalGridAnimeList(
   columns: Int,
   adsEnabled: Boolean = false
 ) {
-  var previewAnime by remember { mutableStateOf<AnimeCard?>(null) }
+  var preview by remember { mutableStateOf<Pair<AnimeCard, Rect>?>(null) }
 
   LaunchedEffect(state.canScrollForward) {
     if (!state.canScrollForward && !isLoadingMore && items.isNotEmpty()) {
@@ -70,7 +71,7 @@ fun VerticalGridAnimeList(
           anime = item,
           onClick = { onItemClick(item) },
           showRating = true,
-          onLongClick = { previewAnime = item }
+          onLongClick = { preview = item to it }
         )
       }
     }
@@ -96,12 +97,13 @@ fun VerticalGridAnimeList(
     }
   }
 
-  previewAnime?.let { anime ->
-    AnimePreviewSheet(
+  preview?.let { (anime, originRect) ->
+    AnimePreviewOverlay(
       anime = anime,
-      onDismiss = { previewAnime = null },
+      originRect = originRect,
+      onDismiss = { preview = null },
       onOpenDetail = {
-        previewAnime = null
+        preview = null
         onItemClick(it)
       }
     )
