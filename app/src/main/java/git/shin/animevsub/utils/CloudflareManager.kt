@@ -93,7 +93,8 @@ class CloudflareManager @Inject constructor(
       "var w=window;" +
         "try{var __fr=document.querySelector('iframe');" +
         "if(__fr&&__fr.contentWindow){w=__fr.contentWindow;" +
-        "if(!w.__avsPageAgent&&typeof window.__avsCreatePageAgent==='function'){window.__avsCreatePageAgent(w);}}}catch(e){}"
+        "if(!w.__avsPageAgent&&typeof window.__avsCreatePageAgent==='function'){window.__avsCreatePageAgent(w);}" +
+        "if(!w.__avsPageAgent&&w.__avsPageAgentInstance){w.__avsPageAgent=w.__avsPageAgentInstance;}}}catch(e){}"
     } else {
       "var w=window;"
     }
