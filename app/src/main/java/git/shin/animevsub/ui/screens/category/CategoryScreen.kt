@@ -46,6 +46,7 @@ import git.shin.animevsub.utils.ResponsiveUtils
 fun CategoryScreen(
   onNavigateBack: () -> Unit,
   onNavigateToDetail: (String, String?) -> Unit,
+  onNavigateToLogin: () -> Unit,
   windowSize: WindowSizeClass,
   viewModel: CategoryViewModel = hiltViewModel()
 ) {
@@ -126,7 +127,8 @@ fun CategoryScreen(
               state = gridState,
               isLoadingMore = uiState.isLoadingMore,
               onLoadMore = { viewModel.loadMore() },
-              columns = gridColumns
+              columns = gridColumns,
+              onRequireLogin = onNavigateToLogin
             )
           }
         }

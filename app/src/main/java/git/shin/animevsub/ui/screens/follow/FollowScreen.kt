@@ -45,6 +45,7 @@ import git.shin.animevsub.utils.ResponsiveUtils
 fun FollowScreen(
   onNavigateBack: () -> Unit,
   onNavigateToDetail: (String, String?) -> Unit,
+  onNavigateToLogin: () -> Unit,
   windowSize: WindowSizeClass,
   viewModel: FollowViewModel = hiltViewModel()
 ) {
@@ -124,7 +125,8 @@ fun FollowScreen(
               columns = ResponsiveUtils.calculateGridColumns(
                 windowSizeClass = windowSize
               ),
-              onLoadMore = { viewModel.loadMore() }
+              onLoadMore = { viewModel.loadMore() },
+              onRequireLogin = onNavigateToLogin
             )
           }
         }

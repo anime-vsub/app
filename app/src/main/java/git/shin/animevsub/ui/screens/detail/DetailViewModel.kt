@@ -86,6 +86,7 @@ data class DetailUiState(
 
   val chapterCounts: Map<String, Int> = emptyMap(),
   val isFollowed: Boolean = false,
+  val isFollowLoading: Boolean = false,
 
   // User state
   val currentUser: git.shin.animevsub.data.model.User? = null,
@@ -1227,9 +1228,11 @@ class DetailViewModel @Inject constructor(
   fun checkFollow() {
     val animeId = _uiState.value.animeId
     viewModelScope.launch {
+      _uiState.update { it.copy(isFollowLoading = true) }
       repository.checkFollow(animeId).onSuccess { followed ->
         _uiState.update { it.copy(isFollowed = followed) }
       }
+      _uiState.update { it.copy(isFollowLoading = false) }
     }
   }
 
@@ -1263,16 +1266,19 @@ class DetailViewModel @Inject constructor(
   }
 
   fun toggleFollow() {
+    if (_uiState.value.isFollowLoading) return
     if (!checkLogin()) return
     val animeId = _uiState.value.animeId
     val isFollowed = _uiState.value.isFollowed
     viewModelScope.launch {
+      _uiState.update { it.copy(isFollowLoading = true) }
       repository.toggleFollow(animeId, !isFollowed).onSuccess {
         _uiState.update { it.copy(isFollowed = !isFollowed) }
         _uiEffect.emit(DetailUiEffect.ShowSnackbar(if (!isFollowed) "FOLLOW_SUCCESS" else "UNFOLLOW_SUCCESS"))
       }.onFailure {
         _uiEffect.emit(DetailUiEffect.ShowSnackbar("FOLLOW_ERROR"))
       }
+      _uiState.update { it.copy(isFollowLoading = false) }
     }
   }
 

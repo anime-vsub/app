@@ -53,7 +53,8 @@ fun FollowHorizontalList(
   onHeaderClick: () -> Unit,
   onRetry: () -> Unit,
   onItemClick: (AnimeCard) -> Unit,
-  onFilterClick: (() -> Unit)? = null
+  onFilterClick: (() -> Unit)? = null,
+  onRequireLogin: () -> Unit = {}
 ) {
   var previewAnime by remember { mutableStateOf<AnimeCard?>(null) }
 
@@ -137,7 +138,8 @@ fun FollowHorizontalList(
       onOpenDetail = {
         previewAnime = null
         onItemClick(it)
-      }
+      },
+      onRequireLogin = onRequireLogin
     )
   }
 }

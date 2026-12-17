@@ -719,8 +719,13 @@ fun DetailScreen(
                   item {
                     ActionButton(
                       icon = if (uiState.isFollowed) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
-                      label = formatNumber(detail.follows + (if (uiState.isFollowed) 1 else 0)),
+                      label = if (uiState.isFollowLoading) {
+                        stringResource(R.string.follow_loading)
+                      } else {
+                        formatNumber(detail.follows + (if (uiState.isFollowed) 1 else 0))
+                      },
                       iconTint = if (uiState.isFollowed) StarColor else TextPrimary,
+                      loading = uiState.isFollowLoading,
                       onClick = { viewModel.toggleFollow() },
                       modifier = Modifier.tvFocusScale()
                     )

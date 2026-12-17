@@ -51,7 +51,8 @@ fun HorizontalAnimeList(
   showTrending: Boolean = false,
   showRating: Boolean = false,
   showTimeline: Boolean = false,
-  state: LazyListState = rememberLazyListState()
+  state: LazyListState = rememberLazyListState(),
+  onRequireLogin: () -> Unit = {}
 ) {
   val scope = rememberCoroutineScope()
   var previewAnime by remember { mutableStateOf<AnimeCard?>(null) }
@@ -174,7 +175,8 @@ fun HorizontalAnimeList(
       onOpenDetail = {
         previewAnime = null
         onItemClick(it)
-      }
+      },
+      onRequireLogin = onRequireLogin
     )
   }
 }

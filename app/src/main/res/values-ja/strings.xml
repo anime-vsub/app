@@ -125,6 +125,7 @@
     <string name="history">履歴</string>
     <string name="follow">フォロー</string>
     <string name="followed">フォロー中</string>
+    <string name="follow_loading">確認中…</string>
     <string name="unfollowed">フォロー解除</string>
     <string name="follow_error">エラーが発生しました。もう一度お試しください</string>
     <string name="share_message">%1$s を AnimeVsub で視聴中: %2$s</string>

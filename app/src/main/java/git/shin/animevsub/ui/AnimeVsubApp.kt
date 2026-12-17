@@ -483,6 +483,7 @@ fun AnimeVsubAppUI(
               onNavigateToHistory = {
                 navController.navigate(Screen.History.route)
               },
+              onNavigateToLogin = { navController.navigate(Screen.Login.route) },
               windowSize = windowSize
             )
           }
@@ -492,6 +493,7 @@ fun AnimeVsubAppUI(
               onNavigateToDetail = { animeId, chapterId ->
                 navController.navigate(Screen.AnimeDetail.createRoute(animeId, chapterId))
               },
+              onNavigateToLogin = { navController.navigate(Screen.Login.route) },
               windowSizeClass = windowSize
             )
           }
@@ -607,6 +609,7 @@ fun AnimeVsubAppUI(
               onNavigateToDetail = { animeId, chapterId ->
                 navController.navigate(Screen.AnimeDetail.createRoute(animeId, chapterId))
               },
+              onNavigateToLogin = { navController.navigate(Screen.Login.route) },
               windowSize = windowSize
             )
           }
@@ -641,7 +644,8 @@ fun AnimeVsubAppUI(
               windowSize = windowSize,
               onNavigateToDetail = { animeId, chapterId ->
                 navController.navigate(Screen.AnimeDetail.createRoute(animeId, chapterId))
-              }
+              },
+              onNavigateToLogin = { navController.navigate(Screen.Login.route) }
             )
           }
 

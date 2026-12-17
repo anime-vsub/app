@@ -287,7 +287,8 @@ fun AccountScreen(
             onHeaderClick = onNavigateToFollow,
             onRetry = { viewModel.refreshFollows() },
             onItemClick = { anime -> onNavigateToDetail(anime.animeId, null) },
-            onFilterClick = { showFollowFilterSheet = true }
+            onFilterClick = { showFollowFilterSheet = true },
+            onRequireLogin = onNavigateToLogin
           )
 
           Spacer(modifier = Modifier.height(24.dp))

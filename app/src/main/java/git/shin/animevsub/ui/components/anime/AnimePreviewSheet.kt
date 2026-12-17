@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -27,6 +29,9 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,6 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import git.shin.animevsub.R
@@ -68,9 +74,24 @@ import java.util.Locale
 fun AnimePreviewSheet(
   anime: AnimeCard,
   onDismiss: () -> Unit,
-  onOpenDetail: (AnimeCard) -> Unit
+  onOpenDetail: (AnimeCard) -> Unit,
+  onRequireLogin: () -> Unit = {},
+  followViewModel: AnimePreviewFollowViewModel = hiltViewModel()
 ) {
   val context = LocalContext.current
+  val followState by followViewModel.uiState.collectAsState()
+
+  LaunchedEffect(anime.animeId) {
+    followViewModel.bind(anime.animeId)
+  }
+
+  LaunchedEffect(followState.requiresLogin) {
+    if (followState.requiresLogin) {
+      followViewModel.consumeLoginRequest()
+      onRequireLogin()
+    }
+  }
+
   val imageRequest = remember(anime.image) {
     ImageRequest.Builder(context)
       .data(anime.image)
@@ -229,20 +250,29 @@ fun AnimePreviewSheet(
 
       Spacer(modifier = Modifier.height(20.dp))
 
-      Button(
-        onClick = { onOpenDetail(anime) },
-        modifier = Modifier
-          .fillMaxWidth()
-          .height(48.dp),
-        shape = RoundedCornerShape(12.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = AccentMain)
-      ) {
-        Text(
-          text = stringResource(R.string.watch_now),
-          color = Color.White,
-          fontSize = 15.sp,
-          fontWeight = FontWeight.Bold
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        AnimePreviewFollowButton(
+          isFollowed = followState.isFollowed,
+          isLoading = followState.isLoading || followState.isToggling,
+          onClick = { followViewModel.toggle() }
         )
+        Spacer(modifier = Modifier.weight(1f))
+        Button(
+          onClick = { onOpenDetail(anime) },
+          modifier = Modifier
+            .wrapContentWidth()
+            .height(48.dp),
+          contentPadding = PaddingValues(horizontal = 24.dp),
+          shape = RoundedCornerShape(12.dp),
+          colors = ButtonDefaults.buttonColors(containerColor = AccentMain)
+        ) {
+          Text(
+            text = stringResource(R.string.watch_now),
+            color = Color.White,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold
+          )
+        }
       }
     }
   }

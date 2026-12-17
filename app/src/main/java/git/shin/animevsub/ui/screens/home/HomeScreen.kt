@@ -42,6 +42,7 @@ fun HomeScreen(
   onNavigateToRankings: (String?) -> Unit,
   onNavigateToSchedule: () -> Unit,
   onNavigateToHistory: () -> Unit,
+  onNavigateToLogin: () -> Unit,
   windowSize: WindowSizeClass,
   viewModel: HomeViewModel = hiltViewModel()
 ) {
@@ -156,7 +157,8 @@ fun HomeScreen(
               items = data.thisSeason,
               onItemClick = { anime ->
                 onNavigateToDetail(anime.animeId, anime.lastEpisode?.id)
-              }
+              },
+              onRequireLogin = onNavigateToLogin
             )
           }
 
@@ -172,7 +174,8 @@ fun HomeScreen(
               columns = columns,
               onItemClick = { anime ->
                 onNavigateToDetail(anime.animeId, anime.lastEpisode?.id)
-              }
+              },
+              onRequireLogin = onNavigateToLogin
             )
           }
 
@@ -190,7 +193,8 @@ fun HomeScreen(
               onItemClick = { anime ->
                 onNavigateToDetail(anime.animeId, anime.lastEpisode?.id)
               },
-              showTrending = true
+              showTrending = true,
+              onRequireLogin = onNavigateToLogin
             )
           }
 
@@ -220,7 +224,8 @@ fun HomeScreen(
               showTimeline = true,
               onItemClick = { anime ->
                 onNavigateToDetail(anime.animeId, anime.lastEpisode?.id)
-              }
+              },
+              onRequireLogin = onNavigateToLogin
             )
           }
 
@@ -246,7 +251,8 @@ fun HomeScreen(
               columns = columns,
               onItemClick = { anime ->
                 onNavigateToDetail(anime.animeId, anime.lastEpisode?.id)
-              }
+              },
+              onRequireLogin = onNavigateToLogin
             )
           }
 

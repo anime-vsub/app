@@ -41,7 +41,8 @@ fun VerticalGridAnimeList(
   onLoadMore: () -> Unit,
   contentPadding: PaddingValues = PaddingValues(16.dp),
   columns: Int,
-  adsEnabled: Boolean = false
+  adsEnabled: Boolean = false,
+  onRequireLogin: () -> Unit = {}
 ) {
   var previewAnime by remember { mutableStateOf<AnimeCard?>(null) }
 
@@ -103,7 +104,8 @@ fun VerticalGridAnimeList(
       onOpenDetail = {
         previewAnime = null
         onItemClick(it)
-      }
+      },
+      onRequireLogin = onRequireLogin
     )
   }
 }

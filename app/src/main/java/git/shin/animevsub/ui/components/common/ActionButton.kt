@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,6 +32,7 @@ fun ActionButton(
   modifier: Modifier = Modifier,
   iconTint: Color = TextPrimary,
   enabled: Boolean = true,
+  loading: Boolean = false,
   onClick: () -> Unit
 ) {
   Row(
@@ -39,15 +41,23 @@ fun ActionButton(
     modifier = modifier
       .clip(CircleShape)
       .background(DarkCard)
-      .clickable(enabled = enabled) { onClick() }
+      .clickable(enabled = enabled && !loading) { onClick() }
       .padding(vertical = 8.dp, horizontal = 12.dp)
   ) {
-    Icon(
-      icon,
-      null,
-      tint = if (enabled) iconTint else iconTint.copy(alpha = 0.38f),
-      modifier = Modifier.size(20.dp)
-    )
+    if (loading) {
+      CircularProgressIndicator(
+        modifier = Modifier.size(18.dp),
+        strokeWidth = 2.dp,
+        color = iconTint
+      )
+    } else {
+      Icon(
+        icon,
+        null,
+        tint = if (enabled) iconTint else iconTint.copy(alpha = 0.38f),
+        modifier = Modifier.size(20.dp)
+      )
+    }
     Spacer(modifier = Modifier.width(6.dp))
 
     Text(

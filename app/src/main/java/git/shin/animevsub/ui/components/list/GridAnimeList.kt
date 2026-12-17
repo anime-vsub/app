@@ -27,7 +27,8 @@ fun GridAnimeList(
   items: List<AnimeCard>,
   onItemClick: (AnimeCard) -> Unit,
   modifier: Modifier = Modifier,
-  columns: Int
+  columns: Int,
+  onRequireLogin: () -> Unit = {}
 ) {
   var previewAnime by remember { mutableStateOf<AnimeCard?>(null) }
 
@@ -70,7 +71,8 @@ fun GridAnimeList(
       onOpenDetail = {
         previewAnime = null
         onItemClick(it)
-      }
+      },
+      onRequireLogin = onRequireLogin
     )
   }
 }

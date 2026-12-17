@@ -67,6 +67,7 @@ import git.shin.animevsub.ui.utils.tvFocusScale
 @Composable
 fun SearchScreen(
   onNavigateToDetail: (String, String?) -> Unit,
+  onNavigateToLogin: () -> Unit,
   windowSizeClass: WindowSizeClass,
   viewModel: SearchViewModel = hiltViewModel()
 ) {
@@ -155,7 +156,8 @@ fun SearchScreen(
               onLoadMore = { viewModel.loadMore() },
               contentPadding = PaddingValues(16.dp),
               state = gridState,
-              columns = gridColumns
+              columns = gridColumns,
+              onRequireLogin = onNavigateToLogin
             )
           }
         }

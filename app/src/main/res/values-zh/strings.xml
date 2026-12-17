@@ -125,6 +125,7 @@
     <string name="history">历史</string>
     <string name="follow">关注</string>
     <string name="followed">已关注</string>
+    <string name="follow_loading">检查中…</string>
     <string name="unfollowed">取消关注</string>
     <string name="follow_error">发生错误，请重试</string>
     <string name="share_message">正在 AnimeVsub 观看 %1$s: %2$s</string>
