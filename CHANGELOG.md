@@ -1,3 +1,19 @@
+# [2.21.0](https://github.com/anime-vsub/app/compare/v2.20.0...v2.21.0) (2026-12-17)
+
+### Bug Fixes
+
+* **capture:** resolve page agent inside player iframe ([5edd719](https://github.com/anime-vsub/app/commit/5edd7194b6f618066b9ed13e1a6de12a5e7f6275))
+* **ci:** authenticate the JDK lookup ([19d3225](https://github.com/anime-vsub/app/commit/19d3225eede9a173703e980f395de2bd37e96a15))
+* **notifications:** stop skeleton nesting a LazyColumn ([0789fb5](https://github.com/anime-vsub/app/commit/0789fb5268e60e2d0ea0e89b3ee84e689dc835eb))
+
+### Features
+
+* **follow:** server-backed follow state with loading feedback ([4868a4b](https://github.com/anime-vsub/app/commit/4868a4b908cfb94a45f1713a032c4ca45f04f64c))
+
+### Reverts
+
+* **cards:** use long-press preview sheet again ([9d8e945](https://github.com/anime-vsub/app/commit/9d8e945b4a9e466e34cdcdea35c1f94610a08d80))
+
 # [2.20.0](https://github.com/anime-vsub/app/compare/v2.19.0...v2.20.0) (2026-12-17)
 
 ### Bug Fixes
