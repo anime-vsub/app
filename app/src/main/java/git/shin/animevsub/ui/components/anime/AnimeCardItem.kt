@@ -3,7 +3,9 @@ package git.shin.animevsub.ui.components.anime
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -28,7 +30,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.PlatformTextStyle
@@ -51,6 +55,7 @@ import git.shin.animevsub.ui.theme.StarColor
 import git.shin.animevsub.ui.theme.TextPrimary
 import git.shin.animevsub.ui.utils.tvFocusScale
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AnimeCardItem(
   anime: AnimeCard,
@@ -58,7 +63,8 @@ fun AnimeCardItem(
   modifier: Modifier = Modifier,
   showQuality: Boolean = true,
   trendingIndex: Int? = null,
-  showRating: Boolean = false
+  showRating: Boolean = false,
+  onLongClick: (() -> Unit)? = null
 ) {
   val context = LocalContext.current
   val imageRequest = remember(anime.image) {
@@ -73,10 +79,24 @@ fun AnimeCardItem(
       .build()
   }
 
+  val hapticFeedback = LocalHapticFeedback.current
+
   Column(
     modifier = modifier
       .tvFocusScale()
-      .clickable(onClick = onClick)
+      .then(
+        if (onLongClick != null) {
+          Modifier.combinedClickable(
+            onClick = onClick,
+            onLongClick = {
+              hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+              onLongClick()
+            }
+          )
+        } else {
+          Modifier.clickable(onClick = onClick)
+        }
+      )
   ) {
     Box(
       modifier = Modifier

@@ -24,6 +24,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import git.shin.animevsub.ui.components.anime.AnimePreviewSheet
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,6 +55,8 @@ fun FollowHorizontalList(
   onItemClick: (AnimeCard) -> Unit,
   onFilterClick: (() -> Unit)? = null
 ) {
+  var previewAnime by remember { mutableStateOf<AnimeCard?>(null) }
+
   Column(modifier = Modifier.fillMaxWidth()) {
     Row(
       modifier = Modifier
@@ -115,11 +122,23 @@ fun FollowHorizontalList(
           AnimeCardItem(
             anime = anime,
             onClick = { onItemClick(anime) },
-            modifier = Modifier.width(120.dp)
+            modifier = Modifier.width(120.dp),
+            onLongClick = { previewAnime = anime }
           )
         }
       }
     }
+  }
+
+  previewAnime?.let { anime ->
+    AnimePreviewSheet(
+      anime = anime,
+      onDismiss = { previewAnime = null },
+      onOpenDetail = {
+        previewAnime = null
+        onItemClick(it)
+      }
+    )
   }
 }
 

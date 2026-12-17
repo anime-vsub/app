@@ -8,6 +8,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import git.shin.animevsub.ui.components.anime.AnimePreviewSheet
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import git.shin.animevsub.data.model.AnimeCard
@@ -24,6 +29,8 @@ fun GridAnimeList(
   modifier: Modifier = Modifier,
   columns: Int
 ) {
+  var previewAnime by remember { mutableStateOf<AnimeCard?>(null) }
+
   Column(
     modifier = modifier
       .fillMaxWidth()
@@ -39,7 +46,8 @@ fun GridAnimeList(
           AnimeCardItem(
             anime = item,
             onClick = { onItemClick(item) },
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.weight(1f),
+            onLongClick = { previewAnime = item }
           )
         }
         // Fill remaining space if row is not full
@@ -53,5 +61,16 @@ fun GridAnimeList(
         Spacer(modifier = Modifier.height(16.dp))
       }
     }
+  }
+
+  previewAnime?.let { anime ->
+    AnimePreviewSheet(
+      anime = anime,
+      onDismiss = { previewAnime = null },
+      onOpenDetail = {
+        previewAnime = null
+        onItemClick(it)
+      }
+    )
   }
 }

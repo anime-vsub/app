@@ -18,6 +18,11 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import git.shin.animevsub.ui.components.anime.AnimePreviewSheet
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -38,6 +43,8 @@ fun VerticalGridAnimeList(
   columns: Int,
   adsEnabled: Boolean = false
 ) {
+  var previewAnime by remember { mutableStateOf<AnimeCard?>(null) }
+
   LaunchedEffect(state.canScrollForward) {
     if (!state.canScrollForward && !isLoadingMore && items.isNotEmpty()) {
       onLoadMore()
@@ -62,7 +69,8 @@ fun VerticalGridAnimeList(
         AnimeCardItem(
           anime = item,
           onClick = { onItemClick(item) },
-          showRating = true
+          showRating = true,
+          onLongClick = { previewAnime = item }
         )
       }
     }
@@ -86,5 +94,16 @@ fun VerticalGridAnimeList(
     item(span = { GridItemSpan(columns) }) {
       Spacer(modifier = Modifier.height(80.dp))
     }
+  }
+
+  previewAnime?.let { anime ->
+    AnimePreviewSheet(
+      anime = anime,
+      onDismiss = { previewAnime = null },
+      onOpenDetail = {
+        previewAnime = null
+        onItemClick(it)
+      }
+    )
   }
 }
