@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -81,8 +80,11 @@ fun NotificationSkeleton(modifier: Modifier = Modifier) {
 
 @Composable
 fun NotificationListSkeleton() {
-  LazyColumn(userScrollEnabled = false) {
-    items(10) {
+  // Plain Column on purpose: this skeleton is also rendered inside an
+  // item() of a LazyColumn, where a nested LazyColumn would be measured
+  // with an infinite height constraint and crash.
+  Column(modifier = Modifier.fillMaxWidth()) {
+    repeat(10) {
       NotificationSkeleton()
     }
   }
