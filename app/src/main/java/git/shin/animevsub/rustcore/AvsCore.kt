@@ -735,6 +735,26 @@ internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -750,9 +770,21 @@ internal interface UniffiLib : Library {
         
     }
 
+    fun uniffi_avs_core_fn_func_build_playlist_url(`playerUrl`: RustBuffer.ByValue,`fileId`: RustBuffer.ByValue,`token`: RustBuffer.ByValue,`pv`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_avs_core_fn_func_capture_agent_script(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_avs_core_fn_func_capture_profile(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_avs_core_fn_func_capture_should_block(`url`: RustBuffer.ByValue,`accept`: RustBuffer.ByValue,`dest`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
+    fun uniffi_avs_core_fn_func_classify_response(`status`: Int,`headersJson`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_avs_core_fn_func_core_unlock(`proofHex`: RustBuffer.ByValue,`nonceHex`: RustBuffer.ByValue,`package`: RustBuffer.ByValue,`certSha256Hex`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
     fun uniffi_avs_core_fn_func_decrypt_envelope_content(`contentB64`: RustBuffer.ByValue,`stag`: RustBuffer.ByValue,`etag`: RustBuffer.ByValue,`custom`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,`harden`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_avs_core_fn_func_decrypt_playlist_from_headers(`body`: RustBuffer.ByValue,`headersJson`: RustBuffer.ByValue,`harden`: Byte,`hardenShadow`: Byte,`origin`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_avs_core_fn_func_decrypt_playlist_text(`body`: RustBuffer.ByValue,`stag`: RustBuffer.ByValue,`etag`: RustBuffer.ByValue,`custom`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,`harden`: Byte,`hardenShadow`: Byte,`origin`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -764,13 +796,21 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_avs_core_fn_func_extract_avs_kw(`html`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_avs_core_fn_func_extract_player_info(`html`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_avs_core_fn_func_http_get_impersonate(`url`: RustBuffer.ByValue,`headers`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_avs_core_fn_func_looks_like_adblock_warning(`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
     fun uniffi_avs_core_fn_func_make_seg_proof(`kw`: RustBuffer.ByValue,`segId`: RustBuffer.ByValue,`nonce`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_avs_core_fn_func_parse_envelope(`token`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_avs_core_fn_func_playlist_key_slots(`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_avs_core_fn_func_seg_key_id(`url`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_avs_core_fn_func_seg_key_request_headers(`proof`: RustBuffer.ByValue,`env`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_avs_core_fn_func_unwrap_seg_key(`kw`: RustBuffer.ByValue,`segId`: RustBuffer.ByValue,`nonceB64`: RustBuffer.ByValue,`resp`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -886,9 +926,21 @@ internal interface UniffiLib : Library {
     ): Unit
     fun ffi_avs_core_rust_future_complete_void(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    fun uniffi_avs_core_checksum_func_build_playlist_url(
+    ): Short
+    fun uniffi_avs_core_checksum_func_capture_agent_script(
+    ): Short
+    fun uniffi_avs_core_checksum_func_capture_profile(
+    ): Short
+    fun uniffi_avs_core_checksum_func_capture_should_block(
+    ): Short
+    fun uniffi_avs_core_checksum_func_classify_response(
+    ): Short
     fun uniffi_avs_core_checksum_func_core_unlock(
     ): Short
     fun uniffi_avs_core_checksum_func_decrypt_envelope_content(
+    ): Short
+    fun uniffi_avs_core_checksum_func_decrypt_playlist_from_headers(
     ): Short
     fun uniffi_avs_core_checksum_func_decrypt_playlist_text(
     ): Short
@@ -900,13 +952,21 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_avs_core_checksum_func_extract_avs_kw(
     ): Short
+    fun uniffi_avs_core_checksum_func_extract_player_info(
+    ): Short
     fun uniffi_avs_core_checksum_func_http_get_impersonate(
+    ): Short
+    fun uniffi_avs_core_checksum_func_looks_like_adblock_warning(
     ): Short
     fun uniffi_avs_core_checksum_func_make_seg_proof(
     ): Short
     fun uniffi_avs_core_checksum_func_parse_envelope(
     ): Short
+    fun uniffi_avs_core_checksum_func_playlist_key_slots(
+    ): Short
     fun uniffi_avs_core_checksum_func_seg_key_id(
+    ): Short
+    fun uniffi_avs_core_checksum_func_seg_key_request_headers(
     ): Short
     fun uniffi_avs_core_checksum_func_unwrap_seg_key(
     ): Short
@@ -927,10 +987,28 @@ private fun uniffiCheckContractApiVersion(lib: UniffiLib) {
 
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: UniffiLib) {
+    if (lib.uniffi_avs_core_checksum_func_build_playlist_url() != 36643.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_avs_core_checksum_func_capture_agent_script() != 26613.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_avs_core_checksum_func_capture_profile() != 56956.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_avs_core_checksum_func_capture_should_block() != 58187.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_avs_core_checksum_func_classify_response() != 16597.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_avs_core_checksum_func_core_unlock() != 55044.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_avs_core_checksum_func_decrypt_envelope_content() != 25148.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_avs_core_checksum_func_decrypt_playlist_from_headers() != 41817.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_avs_core_checksum_func_decrypt_playlist_text() != 59374.toShort()) {
@@ -948,7 +1026,13 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_avs_core_checksum_func_extract_avs_kw() != 40691.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_avs_core_checksum_func_extract_player_info() != 45247.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_avs_core_checksum_func_http_get_impersonate() != 11715.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_avs_core_checksum_func_looks_like_adblock_warning() != 50624.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_avs_core_checksum_func_make_seg_proof() != 56788.toShort()) {
@@ -957,7 +1041,13 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_avs_core_checksum_func_parse_envelope() != 51908.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_avs_core_checksum_func_playlist_key_slots() != 50282.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_avs_core_checksum_func_seg_key_id() != 59838.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_avs_core_checksum_func_seg_key_request_headers() != 34066.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_avs_core_checksum_func_unwrap_seg_key() != 40030.toShort()) {
@@ -1242,6 +1332,94 @@ public object FfiConverterTypeHttpResponseRecord: FfiConverterRustBuffer<HttpRes
 
 
 
+data class PlayerInfoRecord (
+    var `id`: kotlin.String?, 
+    var `sid`: kotlin.String?, 
+    var `token`: kotlin.String?, 
+    var `avsSk`: kotlin.String?, 
+    var `avsKw`: kotlin.String?, 
+    var `harden`: kotlin.Boolean, 
+    var `hardenShadow`: kotlin.Boolean
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePlayerInfoRecord: FfiConverterRustBuffer<PlayerInfoRecord> {
+    override fun read(buf: ByteBuffer): PlayerInfoRecord {
+        return PlayerInfoRecord(
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PlayerInfoRecord) = (
+            FfiConverterOptionalString.allocationSize(value.`id`) +
+            FfiConverterOptionalString.allocationSize(value.`sid`) +
+            FfiConverterOptionalString.allocationSize(value.`token`) +
+            FfiConverterOptionalString.allocationSize(value.`avsSk`) +
+            FfiConverterOptionalString.allocationSize(value.`avsKw`) +
+            FfiConverterBoolean.allocationSize(value.`harden`) +
+            FfiConverterBoolean.allocationSize(value.`hardenShadow`)
+    )
+
+    override fun write(value: PlayerInfoRecord, buf: ByteBuffer) {
+            FfiConverterOptionalString.write(value.`id`, buf)
+            FfiConverterOptionalString.write(value.`sid`, buf)
+            FfiConverterOptionalString.write(value.`token`, buf)
+            FfiConverterOptionalString.write(value.`avsSk`, buf)
+            FfiConverterOptionalString.write(value.`avsKw`, buf)
+            FfiConverterBoolean.write(value.`harden`, buf)
+            FfiConverterBoolean.write(value.`hardenShadow`, buf)
+    }
+}
+
+
+
+data class PlaylistKeySlotRecord (
+    var `uri`: kotlin.String, 
+    var `index`: kotlin.UInt, 
+    var `segId`: kotlin.String
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePlaylistKeySlotRecord: FfiConverterRustBuffer<PlaylistKeySlotRecord> {
+    override fun read(buf: ByteBuffer): PlaylistKeySlotRecord {
+        return PlaylistKeySlotRecord(
+            FfiConverterString.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PlaylistKeySlotRecord) = (
+            FfiConverterString.allocationSize(value.`uri`) +
+            FfiConverterUInt.allocationSize(value.`index`) +
+            FfiConverterString.allocationSize(value.`segId`)
+    )
+
+    override fun write(value: PlaylistKeySlotRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`uri`, buf)
+            FfiConverterUInt.write(value.`index`, buf)
+            FfiConverterString.write(value.`segId`, buf)
+    }
+}
+
+
+
 data class PvResult (
     var `pv`: kotlin.String, 
     var `sk`: kotlin.String?
@@ -1454,6 +1632,83 @@ public object FfiConverterSequenceTypeHttpHeaderRecord: FfiConverterRustBuffer<L
         }
     }
 }
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypePlaylistKeySlotRecord: FfiConverterRustBuffer<List<PlaylistKeySlotRecord>> {
+    override fun read(buf: ByteBuffer): List<PlaylistKeySlotRecord> {
+        val len = buf.getInt()
+        return List<PlaylistKeySlotRecord>(len) {
+            FfiConverterTypePlaylistKeySlotRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<PlaylistKeySlotRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypePlaylistKeySlotRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<PlaylistKeySlotRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypePlaylistKeySlotRecord.write(it, buf)
+        }
+    }
+}
+    @Throws(AvsException::class) fun `buildPlaylistUrl`(`playerUrl`: kotlin.String, `fileId`: kotlin.String, `token`: kotlin.String, `pv`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(AvsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_avs_core_fn_func_build_playlist_url(
+        FfiConverterString.lower(`playerUrl`),FfiConverterString.lower(`fileId`),FfiConverterString.lower(`token`),FfiConverterString.lower(`pv`),_status)
+}
+    )
+    }
+    
+
+    @Throws(AvsException::class) fun `captureAgentScript`(): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(AvsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_avs_core_fn_func_capture_agent_script(
+        _status)
+}
+    )
+    }
+    
+
+    @Throws(AvsException::class) fun `captureProfile`(): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(AvsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_avs_core_fn_func_capture_profile(
+        _status)
+}
+    )
+    }
+    
+ fun `captureShouldBlock`(`url`: kotlin.String, `accept`: kotlin.String, `dest`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_avs_core_fn_func_capture_should_block(
+        FfiConverterString.lower(`url`),FfiConverterString.lower(`accept`),FfiConverterString.lower(`dest`),_status)
+}
+    )
+    }
+    
+
+    @Throws(AvsException::class) fun `classifyResponse`(`status`: kotlin.UInt, `headersJson`: kotlin.String, `body`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(AvsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_avs_core_fn_func_classify_response(
+        FfiConverterUInt.lower(`status`),FfiConverterString.lower(`headersJson`),FfiConverterString.lower(`body`),_status)
+}
+    )
+    }
+    
+
         /**
          * Establish the unlocked session used by all other exports.
          * `proof_hex` must be HMAC-SHA256(secret,
@@ -1473,6 +1728,16 @@ public object FfiConverterSequenceTypeHttpHeaderRecord: FfiConverterRustBuffer<L
     uniffiRustCallWithError(AvsException) { _status ->
     UniffiLib.INSTANCE.uniffi_avs_core_fn_func_decrypt_envelope_content(
         FfiConverterString.lower(`contentB64`),FfiConverterString.lower(`stag`),FfiConverterString.lower(`etag`),FfiConverterString.lower(`custom`),FfiConverterString.lower(`id`),FfiConverterBoolean.lower(`harden`),_status)
+}
+    )
+    }
+    
+
+    @Throws(AvsException::class) fun `decryptPlaylistFromHeaders`(`body`: kotlin.String, `headersJson`: kotlin.String, `harden`: kotlin.Boolean, `hardenShadow`: kotlin.Boolean, `origin`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(AvsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_avs_core_fn_func_decrypt_playlist_from_headers(
+        FfiConverterString.lower(`body`),FfiConverterString.lower(`headersJson`),FfiConverterBoolean.lower(`harden`),FfiConverterBoolean.lower(`hardenShadow`),FfiConverterString.lower(`origin`),_status)
 }
     )
     }
@@ -1525,6 +1790,16 @@ public object FfiConverterSequenceTypeHttpHeaderRecord: FfiConverterRustBuffer<L
     }
     
 
+    @Throws(AvsException::class) fun `extractPlayerInfo`(`html`: kotlin.String): PlayerInfoRecord {
+            return FfiConverterTypePlayerInfoRecord.lift(
+    uniffiRustCallWithError(AvsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_avs_core_fn_func_extract_player_info(
+        FfiConverterString.lower(`html`),_status)
+}
+    )
+    }
+    
+
         /**
          * Fetch a URL with a Chrome-146 TLS/HTTP-2 fingerprint (see the
          * `http` module). Gated like every other export.
@@ -1534,6 +1809,15 @@ public object FfiConverterSequenceTypeHttpHeaderRecord: FfiConverterRustBuffer<L
     uniffiRustCallWithError(AvsException) { _status ->
     UniffiLib.INSTANCE.uniffi_avs_core_fn_func_http_get_impersonate(
         FfiConverterString.lower(`url`),FfiConverterSequenceTypeHttpHeaderRecord.lower(`headers`),_status)
+}
+    )
+    }
+    
+ fun `looksLikeAdblockWarning`(`text`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_avs_core_fn_func_looks_like_adblock_warning(
+        FfiConverterString.lower(`text`),_status)
 }
     )
     }
@@ -1558,11 +1842,31 @@ public object FfiConverterSequenceTypeHttpHeaderRecord: FfiConverterRustBuffer<L
     )
     }
     
+
+    @Throws(AvsException::class) fun `playlistKeySlots`(`text`: kotlin.String): List<PlaylistKeySlotRecord> {
+            return FfiConverterSequenceTypePlaylistKeySlotRecord.lift(
+    uniffiRustCallWithError(AvsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_avs_core_fn_func_playlist_key_slots(
+        FfiConverterString.lower(`text`),_status)
+}
+    )
+    }
+    
  fun `segKeyId`(`url`: kotlin.String): kotlin.String? {
             return FfiConverterOptionalString.lift(
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_avs_core_fn_func_seg_key_id(
         FfiConverterString.lower(`url`),_status)
+}
+    )
+    }
+    
+
+    @Throws(AvsException::class) fun `segKeyRequestHeaders`(`proof`: kotlin.String?, `env`: kotlin.String?): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(AvsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_avs_core_fn_func_seg_key_request_headers(
+        FfiConverterOptionalString.lower(`proof`),FfiConverterOptionalString.lower(`env`),_status)
 }
     )
     }
