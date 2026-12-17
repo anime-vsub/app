@@ -1,3 +1,13 @@
+# [2.20.0](https://github.com/anime-vsub/app/compare/v2.19.0...v2.20.0) (2026-12-17)
+
+### Bug Fixes
+
+* **cards:** keep poster aspect in long-press preview flight ([488a854](https://github.com/anime-vsub/app/commit/488a85427bd27810557f29f859d5c396435bcc69))
+
+### Features
+
+* **cards:** iOS-style long-press preview with poster flight animation ([c500f1e](https://github.com/anime-vsub/app/commit/c500f1e3fa41d0a711806d1bf9084c5a68fcb7af))
+
 # [2.19.0](https://github.com/anime-vsub/app/compare/v2.18.9...v2.19.0) (2026-12-17)
 
 ### Features
