@@ -48,11 +48,16 @@ jobs:
           submodules: recursive
           token: ${{ secrets.PAT_TOKEN }}
 
+      # v4's JetBrains installer reads its API token from process.env.GITHUB_TOKEN
+      # only, so the run resolved the JDK list unauthenticated and the shared
+      # runner IP hit the 60 requests/hour limit. v6 reads the `token` input,
+      # which defaults to github.token, so the request is authenticated.
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           java-version: '21'
           distribution: 'jetbrains'
+          token: ${{ secrets.PAT_TOKEN || github.token }}
           cache: gradle
 
       - name: Grant execute permission for gradlew
