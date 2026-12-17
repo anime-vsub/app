@@ -28,8 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.geometry.Rect
-import git.shin.animevsub.ui.components.anime.AnimePreviewOverlay
+import git.shin.animevsub.ui.components.anime.AnimePreviewSheet
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,7 +55,7 @@ fun FollowHorizontalList(
   onItemClick: (AnimeCard) -> Unit,
   onFilterClick: (() -> Unit)? = null
 ) {
-  var preview by remember { mutableStateOf<Pair<AnimeCard, Rect>?>(null) }
+  var previewAnime by remember { mutableStateOf<AnimeCard?>(null) }
 
   Column(modifier = Modifier.fillMaxWidth()) {
     Row(
@@ -124,20 +123,19 @@ fun FollowHorizontalList(
             anime = anime,
             onClick = { onItemClick(anime) },
             modifier = Modifier.width(120.dp),
-            onLongClick = { preview = anime to it }
+            onLongClick = { previewAnime = anime }
           )
         }
       }
     }
   }
 
-  preview?.let { (anime, originRect) ->
-    AnimePreviewOverlay(
+  previewAnime?.let { anime ->
+    AnimePreviewSheet(
       anime = anime,
-      originRect = originRect,
-      onDismiss = { preview = null },
+      onDismiss = { previewAnime = null },
       onOpenDetail = {
-        preview = null
+        previewAnime = null
         onItemClick(it)
       }
     )
