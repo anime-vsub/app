@@ -1,3 +1,9 @@
+# [2.19.0](https://github.com/anime-vsub/app/compare/v2.18.9...v2.19.0) (2026-12-17)
+
+### Features
+
+* **cards:** long-press preview sheet like desktop hover card ([49ea8e2](https://github.com/anime-vsub/app/commit/49ea8e22a2b1b5c51a35bcbbdd27766044f8b9bb))
+
 ## [2.18.9](https://github.com/anime-vsub/app/compare/v2.18.8...v2.18.9) (2026-12-16)
 
 ### Bug Fixes
