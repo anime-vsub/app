@@ -104,6 +104,7 @@ import git.shin.animevsub.ui.components.christmas.ChristmasIconRing
 import git.shin.animevsub.ui.components.christmas.ChristmasTopGarland
 import git.shin.animevsub.ui.components.christmas.SnowfallOverlay
 import git.shin.animevsub.ui.components.player.PlayerFullscreenState
+import git.shin.animevsub.ui.theme.AccentContainer
 import git.shin.animevsub.ui.theme.AccentMain
 import git.shin.animevsub.ui.theme.ChristmasGold
 import git.shin.animevsub.ui.theme.ChristmasGreen
@@ -281,11 +282,11 @@ fun AnimeVsubAppUI(
                 }
               },
               colors = NavigationRailItemDefaults.colors(
-                selectedIconColor = AccentMain,
-                selectedTextColor = AccentMain,
+                selectedIconColor = if (isChristmasThemeActive()) ChristmasRed else AccentMain,
+                selectedTextColor = if (isChristmasThemeActive()) ChristmasRed else AccentMain,
                 unselectedIconColor = TextGrey,
                 unselectedTextColor = TextGrey,
-                indicatorColor = Color.Transparent
+                indicatorColor = AccentContainer
               )
             )
           }
@@ -381,11 +382,7 @@ fun AnimeVsubAppUI(
                         selectedTextColor = if (isChristmasThemeActive()) ChristmasRed else AccentMain,
                         unselectedIconColor = TextGrey,
                         unselectedTextColor = TextGrey,
-                        indicatorColor = if (isChristmasThemeActive()) {
-                          ChristmasRose.copy(alpha = 0.20f)
-                        } else {
-                          Color.Transparent
-                        }
+                        indicatorColor = AccentContainer
                       )
                     )
                   }

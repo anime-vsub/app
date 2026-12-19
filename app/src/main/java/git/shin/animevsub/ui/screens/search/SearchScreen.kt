@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -112,6 +113,8 @@ fun SearchScreen(
           }
         }
       },
+      textStyle = MaterialTheme.typography.bodyLarge,
+      shape = RoundedCornerShape(16.dp),
       colors = TextFieldDefaults.colors(
         focusedContainerColor = DarkCard,
         unfocusedContainerColor = DarkCard,
@@ -131,9 +134,9 @@ fun SearchScreen(
       singleLine = true,
       modifier = Modifier
         .fillMaxWidth()
-        .padding(16.dp)
+        .padding(horizontal = 16.dp, vertical = 12.dp)
         .tvFocusScale()
-        .clip(RoundedCornerShape(12.dp))
+        .clip(RoundedCornerShape(16.dp))
     )
 
     // Content
@@ -214,8 +217,7 @@ fun SearchHistoryList(
         Text(
           text = stringResource(R.string.search_history),
           color = TextPrimary,
-          fontSize = 16.sp,
-          fontWeight = FontWeight.Medium
+          style = MaterialTheme.typography.titleMedium
         )
         TextButton(
           onClick = onClearHistory,

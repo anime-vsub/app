@@ -101,7 +101,7 @@ fun HomeScreen(
 
           // Continue watching (swipeable, giống mục History trong tab Me)
           if (uiState.histories.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(24.dp))
             HistoryHorizontalList(
               histories = uiState.histories,
               isLoading = false,
@@ -116,7 +116,7 @@ fun HomeScreen(
 
           // Christmas greeting
           if (isChristmasThemeActive()) {
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(24.dp))
             val daysLeft = daysUntilChristmas()
             ChristmasGreetingBanner(
               title = if (daysLeft == 0) {
@@ -139,6 +139,7 @@ fun HomeScreen(
 
           // This Season
           if (data.thisSeason.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(16.dp))
             SectionHeader(
               title = stringResource(R.string.this_season),
               onViewAll = {
@@ -164,7 +165,7 @@ fun HomeScreen(
 
           // Nominated (Grid)
           if (data.nominate.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(24.dp))
             SectionHeader(
               title = stringResource(R.string.nominate),
               onViewAll = { onNavigateToRankings(null) }
@@ -181,7 +182,7 @@ fun HomeScreen(
 
           // Top / Hot Update
           if (data.hotUpdate.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(24.dp))
             SectionHeader(
               title = stringResource(R.string.top),
               onViewAll = { onNavigateToRankings(null) }
@@ -202,7 +203,7 @@ fun HomeScreen(
           if (data.preRelease.isNotEmpty()) {
             val preReleaseListState = rememberLazyListState()
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(24.dp))
             SectionHeader(
               title = stringResource(R.string.coming_soon),
               onViewAll = {
@@ -231,7 +232,7 @@ fun HomeScreen(
 
           // Last Updated (Grid)
           if (data.lastUpdate.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(24.dp))
             SectionHeader(
               title = stringResource(R.string.last_updated),
               onViewAll = {

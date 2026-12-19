@@ -1,7 +1,10 @@
 package git.shin.animevsub.ui.components.home
 
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -21,15 +24,18 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.windowsizeclass.WindowHeightSizeClass
 import androidx.compose.material3.windowsizeclass.WindowSizeClass
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,13 +49,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import git.shin.animevsub.data.model.AnimeCard
-import git.shin.animevsub.ui.theme.ChristmasGold
-import git.shin.animevsub.ui.theme.ChristmasRed
-import git.shin.animevsub.ui.theme.isChristmasThemeActive
 import git.shin.animevsub.data.model.SelectedFilter
 import git.shin.animevsub.ui.components.badge.QualityBadge
-import git.shin.animevsub.ui.theme.MainColor
+import git.shin.animevsub.ui.theme.AccentMain
+import git.shin.animevsub.ui.theme.AccentMainLight
+import git.shin.animevsub.ui.theme.CardBorder
+import git.shin.animevsub.ui.theme.ChristmasGold
+import git.shin.animevsub.ui.theme.ChristmasRed
 import git.shin.animevsub.ui.theme.StarColor
+import git.shin.animevsub.ui.theme.isChristmasThemeActive
 import kotlinx.coroutines.delay
 import java.util.Locale
 import kotlin.math.absoluteValue
@@ -68,29 +76,30 @@ fun CarouselSection(
   LaunchedEffect(pagerState) {
     while (true) {
       delay(5000)
-      if (items.isNotEmpty()) {
+      if (items.isNotEmpty() && !pagerState.isScrollInProgress) {
         val nextPage = (pagerState.currentPage + 1) % items.size
         pagerState.animateScrollToPage(nextPage)
       }
     }
   }
 
+  val compactHeight = windowSize.heightSizeClass == WindowHeightSizeClass.Compact
   val aspectRatio = when {
-    windowSize.heightSizeClass == WindowHeightSizeClass.Compact -> {
+    compactHeight -> {
       if (windowSize.widthSizeClass == WindowWidthSizeClass.Expanded) 16f / 4f else 16f / 5f
     }
 
     windowSize.widthSizeClass == WindowWidthSizeClass.Expanded -> 16f / 6f
     windowSize.widthSizeClass == WindowWidthSizeClass.Medium -> 16f / 8f
-    else -> 16f / 9.5f
+    else -> 16f / 10f
   }
 
   Column(modifier = Modifier.fillMaxWidth()) {
     HorizontalPager(
       state = pagerState,
       modifier = Modifier.fillMaxWidth(),
-      contentPadding = PaddingValues(horizontal = 0.dp),
-      pageSpacing = 0.dp
+      contentPadding = PaddingValues(horizontal = 16.dp),
+      pageSpacing = 12.dp
     ) { page ->
       val item = items[page]
       val pageOffset = (
@@ -99,6 +108,7 @@ fun CarouselSection(
 
       val scale = 1f - (pageOffset * 0.02f).coerceIn(0f, 0.02f)
       val alpha = 1f - (pageOffset * 0.05f).coerceIn(0f, 0.05f)
+      val cardShape = RoundedCornerShape(20.dp)
 
       Box(
         modifier = Modifier
@@ -108,6 +118,8 @@ fun CarouselSection(
             this.alpha = alpha
           }
           .aspectRatio(aspectRatio)
+          .clip(cardShape)
+          .border(1.dp, CardBorder, cardShape)
           .clickable { onItemClick(item) }
       ) {
         AsyncImage(
@@ -117,16 +129,17 @@ fun CarouselSection(
           modifier = Modifier.fillMaxSize()
         )
 
-        // Improved Gradient overlay
+        // Layered scrim keeps the meta text legible over bright artwork.
         Box(
           modifier = Modifier
             .fillMaxSize()
             .background(
               Brush.verticalGradient(
-                colors = listOf(
-                  Color.Transparent,
-                  Color.Black.copy(alpha = 0.2f),
-                  Color.Black.copy(alpha = 0.95f)
+                colorStops = arrayOf(
+                  0f to Color.Transparent,
+                  0.45f to Color.Black.copy(alpha = 0.10f),
+                  0.74f to Color.Black.copy(alpha = 0.66f),
+                  1f to Color.Black.copy(alpha = 0.94f)
                 )
               )
             )
@@ -136,7 +149,7 @@ fun CarouselSection(
         Column(
           modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp)
+            .padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
           Spacer(modifier = Modifier.weight(1f))
 
@@ -148,8 +161,7 @@ fun CarouselSection(
           Text(
             text = item.name,
             color = Color.White,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.titleLarge,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
           )
@@ -168,13 +180,13 @@ fun CarouselSection(
               Text(
                 text = String.format(Locale.US, "%.1f", item.rate),
                 color = Color.White,
-                fontSize = 12.sp,
+                style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold
               )
               Text(
-                text = " | ",
-                color = Color.White.copy(alpha = 0.6f),
-                fontSize = 12.sp
+                text = "  •  ",
+                color = Color.White.copy(alpha = 0.55f),
+                style = MaterialTheme.typography.labelMedium
               )
             }
 
@@ -183,32 +195,38 @@ fun CarouselSection(
             item.process?.let { metaInfo.add(it) }
 
             Text(
-              text = metaInfo.joinToString(" | "),
-              color = Color.White.copy(alpha = 0.8f),
-              fontSize = 12.sp
+              text = metaInfo.joinToString("  •  "),
+              color = Color.White.copy(alpha = 0.82f),
+              style = MaterialTheme.typography.labelMedium
             )
           }
 
           if (item.genre.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             Row(
               modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState()),
-              horizontalArrangement = Arrangement.spacedBy(4.dp)
+              horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-              item.genre.forEachIndexed { index, genre ->
+              item.genre.forEach { genre ->
+                val clickable = genre.filters.isNotEmpty()
+                val chipColor = if (clickable) {
+                  if (isChristmasThemeActive()) ChristmasGold else AccentMainLight
+                } else {
+                  Color.White.copy(alpha = 0.74f)
+                }
                 Text(
-                  text = genre.name + (if (index < item.genre.size - 1) "," else ""),
-                  color = if (genre.filters.isNotEmpty()) {
-                    if (isChristmasThemeActive()) ChristmasGold else MainColor
-                  } else {
-                    Color.White.copy(alpha = 0.6f)
-                  },
-                  fontSize = 12.sp,
-                  modifier = Modifier.clickable(enabled = genre.filters.isNotEmpty()) {
-                    onNavigateToCategory(genre.filters)
-                  }
+                  text = genre.name,
+                  color = chipColor,
+                  style = MaterialTheme.typography.labelSmall,
+                  modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.White.copy(alpha = 0.12f))
+                    .clickable(enabled = clickable) {
+                      onNavigateToCategory(genre.filters)
+                    }
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
                 )
               }
             }
@@ -219,10 +237,10 @@ fun CarouselSection(
             Spacer(modifier = Modifier.height(6.dp))
             Text(
               text = description,
-              color = Color.White.copy(alpha = 0.7f),
-              fontSize = 12.sp,
-              maxLines = 2,
-              lineHeight = 16.sp,
+              color = Color.White.copy(alpha = 0.78f),
+              style = MaterialTheme.typography.bodySmall,
+              maxLines = if (compactHeight) 1 else 2,
+              lineHeight = 17.sp,
               overflow = TextOverflow.Ellipsis
             )
           }
@@ -240,16 +258,21 @@ fun CarouselSection(
     ) {
       repeat(items.size) { index ->
         val isSelected = pagerState.currentPage == index
+        val dotWidth by animateDpAsState(
+          targetValue = if (isSelected) 20.dp else 6.dp,
+          animationSpec = tween(durationMillis = 220),
+          label = "carousel-dot-width"
+        )
         Box(
           modifier = Modifier
             .height(6.dp)
-            .width(if (isSelected) 20.dp else 6.dp)
+            .width(dotWidth)
             .clip(CircleShape)
             .background(
               if (isSelected) {
-                if (isChristmasThemeActive()) ChristmasRed else MainColor
+                if (isChristmasThemeActive()) ChristmasRed else AccentMain
               } else {
-                Color.White.copy(alpha = 0.3f)
+                Color.White.copy(alpha = 0.24f)
               }
             )
         )

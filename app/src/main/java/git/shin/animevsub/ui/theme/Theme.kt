@@ -1,7 +1,9 @@
 package git.shin.animevsub.ui.theme
 
 import android.os.Build
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -10,6 +12,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import java.util.Calendar
 
 // ---------------------------------------------------------------------------
@@ -39,16 +46,26 @@ fun isChristmasThemeActive(): Boolean = christmasPaletteEnabled.value
 private fun palette(base: Color, christmas: Color) = if (christmasPaletteEnabled.value) christmas else base
 
 // Theme Colors
-val DarkBackground: Color get() = palette(Color(0xFF141E33), Color(0xFF130F1E))
-val DarkSurface: Color get() = palette(Color(0xFF1A2540), Color(0xFF1A1428))
-val DarkCard: Color get() = palette(Color(0xFF1E2D4A), Color(0xFF211936))
+val DarkBackground: Color get() = palette(Color(0xFF0F172A), Color(0xFF130F1E))
+val DarkSurface: Color get() = palette(Color(0xFF162033), Color(0xFF1A1428))
+val DarkCard: Color get() = palette(Color(0xFF1C2940), Color(0xFF211936))
 val AccentMain: Color get() = palette(Color(0xFF8B85FF), ChristmasRose)
-val AccentMainLight: Color get() = palette(Color(0xFFAFAAFF), Color(0xFFF591C1))
+val AccentMainLight: Color get() = palette(Color(0xFFB4B0FF), Color(0xFFF591C1))
+val AccentTeal: Color get() = palette(Color(0xFF5ED7C0), ChristmasGreen)
+val AccentGold: Color get() = palette(Color(0xFFFFC857), ChristmasGold)
 val TextPrimary: Color get() = palette(Color(0xFFFFFFFF), Color(0xFFFFF5FA))
-val TextSecondary: Color get() = palette(Color(0xFFB0B0B0), Color(0xFFDDCCE2))
-val TextGrey: Color get() = palette(Color(0xFF9E9E9E), Color(0xFFA896B8))
+val TextSecondary: Color get() = palette(Color(0xFFC2C8D6), Color(0xFFDDCCE2))
+val TextGrey: Color get() = palette(Color(0xFF8E98AE), Color(0xFFA896B8))
 val ErrorColor: Color get() = palette(Color(0xFFCF6679), Color(0xFFFF8A9E))
 val GithubBlue: Color get() = palette(Color(0xFF58A6FF), Color(0xFF8FD6B4))
+
+/** Hairline used to give cards a crisp edge on the dark canvas. */
+val CardBorder: Color
+  get() = palette(Color(0xFF2C3A55), Color(0x38FFC94D))
+
+/** Soft accent wash behind selected navigation items and icon discs. */
+val AccentContainer: Color
+  get() = palette(Color(0x298B85FF), Color(0x33EB67A7))
 
 // Season-neutral colors (same in both palettes)
 val StarColor = Color(0xFFFFD700)
@@ -112,18 +129,107 @@ fun christmasCardBrush(): Brush = Brush.linearGradient(
 private fun darkScheme(christmas: Boolean) = darkColorScheme(
   primary = if (christmas) ChristmasRose else Color(0xFF8B85FF),
   onPrimary = if (christmas) ChristmasInk else Color.White,
-  primaryContainer = if (christmas) ChristmasGreen else Color(0xFFAFAAFF),
-  secondary = if (christmas) ChristmasGold else Color(0xFFAFAAFF),
-  onSecondary = if (christmas) Color(0xFF3B2400) else Color.White,
-  background = if (christmas) Color(0xFF130F1E) else Color(0xFF141E33),
+  primaryContainer = if (christmas) ChristmasGreen else Color(0xFFB4B0FF),
+  secondary = if (christmas) ChristmasGold else Color(0xFF5ED7C0),
+  onSecondary = if (christmas) Color(0xFF3B2400) else Color(0xFF06231D),
+  background = if (christmas) Color(0xFF130F1E) else Color(0xFF0F172A),
   onBackground = if (christmas) Color(0xFFFFF5FA) else Color.White,
-  surface = if (christmas) Color(0xFF1A1428) else Color(0xFF1A2540),
+  surface = if (christmas) Color(0xFF1A1428) else Color(0xFF162033),
   onSurface = if (christmas) Color(0xFFFFF5FA) else Color.White,
-  surfaceVariant = if (christmas) Color(0xFF211936) else Color(0xFF1E2D4A),
-  onSurfaceVariant = if (christmas) Color(0xFFDDCCE2) else Color(0xFFB0B0B0),
+  surfaceVariant = if (christmas) Color(0xFF211936) else Color(0xFF1C2940),
+  onSurfaceVariant = if (christmas) Color(0xFFDDCCE2) else Color(0xFFC2C8D6),
   error = if (christmas) Color(0xFFFF8A9E) else Color(0xFFCF6679),
   onError = Color.White,
-  outline = if (christmas) Color(0xFF4A3560) else Color(0xFF3A4A6B)
+  outline = if (christmas) Color(0xFF4A3560) else Color(0xFF2C3A55)
+)
+
+// One shared type scale so headings, metadata and controls stay in step.
+private val AppTypography = Typography(
+  headlineLarge = TextStyle(
+    fontFamily = FontFamily.SansSerif,
+    fontWeight = FontWeight.Bold,
+    fontSize = 30.sp,
+    lineHeight = 36.sp,
+    letterSpacing = (-0.4).sp
+  ),
+  headlineMedium = TextStyle(
+    fontFamily = FontFamily.SansSerif,
+    fontWeight = FontWeight.Bold,
+    fontSize = 26.sp,
+    lineHeight = 32.sp,
+    letterSpacing = (-0.3).sp
+  ),
+  headlineSmall = TextStyle(
+    fontFamily = FontFamily.SansSerif,
+    fontWeight = FontWeight.SemiBold,
+    fontSize = 22.sp,
+    lineHeight = 28.sp,
+    letterSpacing = (-0.2).sp
+  ),
+  titleLarge = TextStyle(
+    fontFamily = FontFamily.SansSerif,
+    fontWeight = FontWeight.SemiBold,
+    fontSize = 20.sp,
+    lineHeight = 26.sp,
+    letterSpacing = (-0.1).sp
+  ),
+  titleMedium = TextStyle(
+    fontFamily = FontFamily.SansSerif,
+    fontWeight = FontWeight.SemiBold,
+    fontSize = 16.sp,
+    lineHeight = 22.sp
+  ),
+  titleSmall = TextStyle(
+    fontFamily = FontFamily.SansSerif,
+    fontWeight = FontWeight.SemiBold,
+    fontSize = 14.sp,
+    lineHeight = 20.sp
+  ),
+  bodyLarge = TextStyle(
+    fontFamily = FontFamily.SansSerif,
+    fontWeight = FontWeight.Normal,
+    fontSize = 16.sp,
+    lineHeight = 24.sp
+  ),
+  bodyMedium = TextStyle(
+    fontFamily = FontFamily.SansSerif,
+    fontWeight = FontWeight.Normal,
+    fontSize = 14.sp,
+    lineHeight = 20.sp
+  ),
+  bodySmall = TextStyle(
+    fontFamily = FontFamily.SansSerif,
+    fontWeight = FontWeight.Normal,
+    fontSize = 12.sp,
+    lineHeight = 16.sp
+  ),
+  labelLarge = TextStyle(
+    fontFamily = FontFamily.SansSerif,
+    fontWeight = FontWeight.SemiBold,
+    fontSize = 14.sp,
+    lineHeight = 20.sp
+  ),
+  labelMedium = TextStyle(
+    fontFamily = FontFamily.SansSerif,
+    fontWeight = FontWeight.Medium,
+    fontSize = 12.sp,
+    lineHeight = 16.sp
+  ),
+  labelSmall = TextStyle(
+    fontFamily = FontFamily.SansSerif,
+    fontWeight = FontWeight.Medium,
+    fontSize = 11.sp,
+    lineHeight = 14.sp,
+    letterSpacing = 0.2.sp
+  )
+)
+
+private val AppShapes = Shapes(
+  extraSmall = RoundedCornerShape(6.dp),
+  small = RoundedCornerShape(10.dp),
+  medium = RoundedCornerShape(14.dp),
+  large = RoundedCornerShape(20.dp),
+  extraLarge = RoundedCornerShape(28.dp)
 )
 
 /** December / early January, the Christmas season. */
@@ -155,7 +261,8 @@ fun AnimeVsubTheme(
 
   MaterialTheme(
     colorScheme = colorScheme,
-    typography = Typography(),
+    typography = AppTypography,
+    shapes = AppShapes,
     content = content
   )
 }

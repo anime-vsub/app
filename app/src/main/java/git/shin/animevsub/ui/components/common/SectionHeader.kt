@@ -17,13 +17,14 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import git.shin.animevsub.R
@@ -31,9 +32,8 @@ import git.shin.animevsub.ui.components.christmas.ChristmasSticker
 import git.shin.animevsub.ui.theme.AccentMain
 import git.shin.animevsub.ui.theme.ChristmasGold
 import git.shin.animevsub.ui.theme.ChristmasRose
-import git.shin.animevsub.ui.theme.isChristmasThemeActive
-import git.shin.animevsub.ui.theme.TextGrey
 import git.shin.animevsub.ui.theme.TextPrimary
+import git.shin.animevsub.ui.theme.isChristmasThemeActive
 
 @Composable
 fun SectionHeader(
@@ -43,23 +43,21 @@ fun SectionHeader(
   onAddClick: (() -> Unit)? = null,
   compactArrow: Boolean = false
 ) {
+  val christmas = isChristmasThemeActive()
+  val actionColor = if (christmas) ChristmasGold else AccentMain
   Row(
     modifier = modifier
       .fillMaxWidth()
-      .padding(horizontal = 16.dp, vertical = 8.dp)
-      .then(if (onViewAll != null && !compactArrow) Modifier.clickable(onClick = onViewAll) else Modifier),
+      .padding(horizontal = 16.dp, vertical = 12.dp)
+      .then(if (onViewAll != null) Modifier.clickable(onClick = onViewAll) else Modifier),
     horizontalArrangement = Arrangement.SpaceBetween,
     verticalAlignment = Alignment.CenterVertically
   ) {
     Row(
       verticalAlignment = Alignment.CenterVertically,
-      modifier = if (compactArrow) {
-        Modifier.clickable(onClick = onViewAll ?: {})
-      } else {
-        Modifier.weight(1f)
-      }
+      modifier = Modifier.weight(1f)
     ) {
-      if (isChristmasThemeActive()) {
+      if (christmas) {
         ChristmasSticker(imageRes = R.drawable.xm_christmas_ornament_bauble, size = 17.dp)
         Spacer(modifier = Modifier.width(8.dp))
         Box(
@@ -75,31 +73,36 @@ fun SectionHeader(
       }
       Text(
         text = title,
-        color = if (isChristmasThemeActive()) ChristmasGold else TextPrimary,
-        fontSize = 18.sp,
-        fontWeight = FontWeight.Bold
+        color = if (christmas) ChristmasGold else TextPrimary,
+        style = MaterialTheme.typography.titleLarge.copy(
+          fontSize = 18.sp,
+          lineHeight = 24.sp
+        ),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis
       )
-      if (onViewAll != null) {
-        if (compactArrow) {
-          Spacer(modifier = Modifier.width(4.dp))
-        } else {
-          Spacer(modifier = Modifier.weight(1f))
-        }
-        Icon(
-          imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-          contentDescription = null,
-          tint = if (isChristmasThemeActive()) ChristmasGold else TextGrey,
-          modifier = Modifier.size(18.dp)
+    }
+    if (onViewAll != null) {
+      Spacer(modifier = Modifier.width(8.dp))
+      if (!compactArrow) {
+        Text(
+          text = stringResource(R.string.view_all),
+          color = actionColor,
+          style = MaterialTheme.typography.labelMedium
         )
-        if (!compactArrow && onAddClick == null) {
-          Spacer(modifier = Modifier.width(8.dp))
-        }
+        Spacer(modifier = Modifier.width(2.dp))
       }
+      Icon(
+        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+        contentDescription = if (compactArrow) stringResource(R.string.view_all) else null,
+        tint = actionColor,
+        modifier = Modifier.size(15.dp)
+      )
     }
     if (onAddClick != null) {
       IconButton(
         onClick = onAddClick,
-        modifier = Modifier.size(24.dp)
+        modifier = Modifier.size(32.dp)
       ) {
         Icon(
           imageVector = Icons.Default.Add,

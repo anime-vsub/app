@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -48,11 +49,12 @@ import git.shin.animevsub.data.model.AnimeCard
 import git.shin.animevsub.data.remote.api.AnimeDataSource
 import git.shin.animevsub.ui.components.badge.QualityBadge
 import git.shin.animevsub.ui.components.christmas.ChristmasCardWreath
-import git.shin.animevsub.ui.theme.AccentMain
+import git.shin.animevsub.ui.theme.CardBorder
 import git.shin.animevsub.ui.theme.ChristmasGold
-import git.shin.animevsub.ui.theme.isChristmasThemeActive
+import git.shin.animevsub.ui.theme.DarkBackground
 import git.shin.animevsub.ui.theme.StarColor
 import git.shin.animevsub.ui.theme.TextPrimary
+import git.shin.animevsub.ui.theme.isChristmasThemeActive
 import git.shin.animevsub.ui.utils.tvFocusScale
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -80,6 +82,7 @@ fun AnimeCardItem(
   }
 
   val hapticFeedback = LocalHapticFeedback.current
+  val posterShape = RoundedCornerShape(12.dp)
 
   Column(
     modifier = modifier
@@ -102,17 +105,15 @@ fun AnimeCardItem(
       modifier = Modifier
         .fillMaxWidth()
         .aspectRatio(2f / 3f)
-        .clip(RoundedCornerShape(8.dp))
-        .then(
-          if (isChristmasThemeActive()) {
-            Modifier.border(
-              1.dp,
-              ChristmasGold.copy(alpha = 0.35f),
-              RoundedCornerShape(8.dp)
-            )
+        .clip(posterShape)
+        .border(
+          width = 1.dp,
+          color = if (isChristmasThemeActive()) {
+            ChristmasGold.copy(alpha = 0.35f)
           } else {
-            Modifier
-          }
+            CardBorder
+          },
+          shape = posterShape
         )
     ) {
       AsyncImage(
@@ -126,11 +127,15 @@ fun AnimeCardItem(
       Box(
         modifier = Modifier
           .fillMaxWidth()
-          .height(60.dp)
+          .height(72.dp)
           .align(Alignment.BottomCenter)
           .background(
             Brush.verticalGradient(
-              colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f))
+              colorStops = arrayOf(
+                0f to Color.Transparent,
+                0.55f to Color.Black.copy(alpha = 0.28f),
+                1f to Color.Black.copy(alpha = 0.78f)
+              )
             )
           )
       )
@@ -161,15 +166,16 @@ fun AnimeCardItem(
           color = Color.White,
           fontSize = 10.sp,
           fontWeight = FontWeight.Bold,
+          maxLines = 1,
           style = badgeTextStyle,
           modifier = Modifier
             .align(Alignment.BottomStart)
             .padding(6.dp)
             .background(
-              AccentMain.copy(alpha = 0.85f),
-              RoundedCornerShape(4.dp)
+              DarkBackground.copy(alpha = 0.86f),
+              RoundedCornerShape(6.dp)
             )
-            .padding(horizontal = 6.dp, vertical = 2.dp)
+            .padding(horizontal = 6.dp, vertical = 3.dp)
         )
       }
 
@@ -218,8 +224,8 @@ fun AnimeCardItem(
           modifier = Modifier
             .align(Alignment.BottomEnd)
             .padding(6.dp)
-            .background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(4.dp))
-            .padding(horizontal = 4.dp, vertical = 2.dp),
+            .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
+            .padding(horizontal = 5.dp, vertical = 2.dp),
           verticalAlignment = Alignment.CenterVertically
         ) {
           Icon(
@@ -240,16 +246,18 @@ fun AnimeCardItem(
       }
     }
 
-    Spacer(modifier = Modifier.height(6.dp))
+    Spacer(modifier = Modifier.height(8.dp))
 
     Text(
       text = anime.name,
       color = TextPrimary,
-      fontSize = 13.sp,
-      fontWeight = FontWeight.Medium,
+      style = MaterialTheme.typography.bodyMedium.copy(
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
+        fontWeight = FontWeight.Medium
+      ),
       maxLines = 2,
-      overflow = TextOverflow.Ellipsis,
-      lineHeight = 16.sp
+      overflow = TextOverflow.Ellipsis
     )
   }
 }

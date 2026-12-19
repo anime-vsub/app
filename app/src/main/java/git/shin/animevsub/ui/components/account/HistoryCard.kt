@@ -1,6 +1,7 @@
 package git.shin.animevsub.ui.components.account
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -29,6 +31,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import git.shin.animevsub.R
 import git.shin.animevsub.data.model.HistoryItem
+import git.shin.animevsub.ui.theme.CardBorder
 import git.shin.animevsub.ui.theme.MainColor
 import git.shin.animevsub.ui.theme.TextGrey
 import git.shin.animevsub.ui.theme.TextPrimary
@@ -61,7 +64,8 @@ fun HistoryCard(
       modifier = Modifier
         .fillMaxWidth()
         .aspectRatio(16f / 9f)
-        .clip(RoundedCornerShape(4.dp))
+        .clip(RoundedCornerShape(12.dp))
+        .border(1.dp, CardBorder, RoundedCornerShape(12.dp))
     ) {
       AsyncImage(
         model = item.poster,
@@ -107,19 +111,22 @@ fun HistoryCard(
       )
     }
 
-    Spacer(modifier = Modifier.height(6.dp))
+    Spacer(modifier = Modifier.height(8.dp))
     Text(
       text = item.name,
       color = TextPrimary,
-      fontSize = 14.sp,
-      fontWeight = FontWeight.Medium,
+      style = MaterialTheme.typography.bodyMedium.copy(
+        fontWeight = FontWeight.SemiBold,
+        lineHeight = 18.sp
+      ),
       maxLines = 2,
       overflow = TextOverflow.Ellipsis
     )
+    Spacer(modifier = Modifier.height(2.dp))
     Text(
       text = seasonEpisodeText,
       color = TextGrey,
-      fontSize = 12.sp,
+      style = MaterialTheme.typography.labelSmall,
       maxLines = 1,
       overflow = TextOverflow.Ellipsis
     )

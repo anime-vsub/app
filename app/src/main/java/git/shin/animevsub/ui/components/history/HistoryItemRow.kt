@@ -1,5 +1,6 @@
 package git.shin.animevsub.ui.components.history
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,6 +29,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import git.shin.animevsub.R
 import git.shin.animevsub.data.model.HistoryItem
+import git.shin.animevsub.ui.theme.CardBorder
 import git.shin.animevsub.ui.theme.MainColor
 import git.shin.animevsub.ui.theme.TextGrey
 import git.shin.animevsub.ui.theme.TextPrimary
@@ -63,7 +65,8 @@ fun HistoryItemRow(
       modifier = Modifier
         .width(140.dp)
         .aspectRatio(16f / 9f)
-        .clip(RoundedCornerShape(4.dp))
+        .clip(RoundedCornerShape(10.dp))
+        .border(1.dp, CardBorder, RoundedCornerShape(10.dp))
     ) {
       AsyncImage(
         model = item.poster,
@@ -130,7 +133,7 @@ fun HistoryItemRowSkeleton() {
       modifier = Modifier
         .width(140.dp)
         .aspectRatio(16f / 9f)
-        .clip(RoundedCornerShape(4.dp))
+        .clip(RoundedCornerShape(10.dp))
         .shimmerEffect()
     )
 

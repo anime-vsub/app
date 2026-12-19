@@ -81,7 +81,7 @@ fun HistoryItemSkeleton() {
       modifier = Modifier
         .fillMaxWidth()
         .aspectRatio(16f / 9f)
-        .clip(RoundedCornerShape(4.dp))
+        .clip(RoundedCornerShape(12.dp))
         .background(DarkCard)
     )
     Spacer(modifier = Modifier.height(6.dp))

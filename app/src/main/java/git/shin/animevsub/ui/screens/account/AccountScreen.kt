@@ -2,6 +2,7 @@ package git.shin.animevsub.ui.screens.account
 
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -59,10 +60,10 @@ import git.shin.animevsub.ads.BannerAd
 import git.shin.animevsub.ui.components.account.FollowHorizontalList
 import git.shin.animevsub.ui.components.account.HistoryHorizontalList
 import git.shin.animevsub.ui.components.account.PlaylistHorizontalList
-import git.shin.animevsub.ui.components.christmas.christmasCardOutline
 import git.shin.animevsub.ui.components.dialogs.UpdateDialog
 import git.shin.animevsub.ui.components.filter.FiltersBottomSheet
 import git.shin.animevsub.ui.theme.AccentMain
+import git.shin.animevsub.ui.theme.CardBorder
 import git.shin.animevsub.ui.theme.ChristmasRose
 import git.shin.animevsub.ui.theme.ChristmasRoseDeep
 import git.shin.animevsub.ui.theme.DarkBackground
@@ -152,7 +153,7 @@ fun AccountScreen(
                 .height(100.dp)
                 .clip(RoundedCornerShape(12.dp))
                 .background(DarkCard)
-                .christmasCardOutline(12.dp),
+                .border(1.dp, CardBorder, RoundedCornerShape(12.dp)),
               contentAlignment = Alignment.Center
             ) {
               CircularProgressIndicator(color = AccentMain)
@@ -165,7 +166,7 @@ fun AccountScreen(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(18.dp))
                 .background(SolidColor(DarkCard))
-                .christmasCardOutline(18.dp)
+                .border(1.dp, CardBorder, RoundedCornerShape(18.dp))
                 .padding(16.dp)
             ) {
               AsyncImage(
@@ -224,7 +225,7 @@ fun AccountScreen(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(18.dp))
                 .background(SolidColor(DarkCard))
-                .christmasCardOutline(18.dp)
+                .border(1.dp, CardBorder, RoundedCornerShape(18.dp))
                 .tvFocusScale()
                 .clickable(onClick = onNavigateToLogin)
                 .padding(20.dp),
