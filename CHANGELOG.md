@@ -1,3 +1,13 @@
+# [2.22.0](https://github.com/anime-vsub/app/compare/v2.21.0...v2.22.0) (2026-12-19)
+
+### Bug Fixes
+
+* **player:** split VideoPlayer overlays to avoid ART VerifyError ([75ad9e5](https://github.com/anime-vsub/app/commit/75ad9e55a33eb8ccebe1f98e336cfe30f3039b49))
+
+### Features
+
+* **ui:** refresh theme, home and browsing surfaces ([8bf7bec](https://github.com/anime-vsub/app/commit/8bf7bec2da8698a50f71f334c00d5c077cab58fb))
+
 # [2.21.0](https://github.com/anime-vsub/app/compare/v2.20.0...v2.21.0) (2026-12-17)
 
 ### Bug Fixes
