@@ -166,6 +166,7 @@ fun VideoPlayer(
   onNextEpisode: () -> Unit,
   onVideoEnded: () -> Boolean,
   onPlaybackFailed: (String) -> Unit,
+  onCorruptStream: (Long) -> Unit = {},
   servers: List<ServerInfo> = emptyList(),
   currentServer: ServerInfo? = null,
   onServerSelected: (ServerInfo) -> Unit,
@@ -241,6 +242,7 @@ fun VideoPlayer(
 
   val playerData = playerConfig?.playerData
   val currentOnPlaybackFailed by rememberUpdatedState(onPlaybackFailed)
+  val currentOnCorruptStream by rememberUpdatedState(onCorruptStream)
   val currentOnReload by rememberUpdatedState(onReload)
   val stallDetector = remember { StreamStallDetector() }
   // Position to seek back to after a stream reload. Kept separate from
@@ -420,6 +422,14 @@ fun VideoPlayer(
             // The player drops to zero on error; keep showing (and resuming
             // from) the last position that really played.
             currentTime = maxOf(currentTime, lastPlaybackPosition)
+            if (error.isCorruptStreamError()) {
+              // The segment decrypted to something that is not a media
+              // container: the cached seg-keys came from a session the
+              // edge rejected. Rebuild the session once from scratch;
+              // the view model reacts only when this id is still unknown.
+              currentOnCorruptStream(maxOf(position, lastPlaybackPosition))
+              return
+            }
             if (error.isExpiredStreamError()) {
               when (stallDetector.streamError(position, SystemClock.elapsedRealtime())) {
                 StreamStallDetector.Action.RELOAD -> {
@@ -1642,6 +1652,14 @@ fun VideoPlayer(
 
 /** HTTP statuses produced when a signed media URL is no longer valid. */
 private val EXPIRED_STREAM_HTTP_CODES = setOf(401, 403, 404, 410)
+
+/**
+ * True when the stream decrypted to bytes that are not a media
+ * container, i.e. the AES seg-keys were rejected by the edge (a
+ * degraded session) and segments came back as garbage. ExoPlayer
+ * reports this as a parser failure, never as an HTTP error.
+ */
+private fun PlaybackException.isCorruptStreamError(): Boolean = errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED
 
 /**
  * True when the failure looks like an expired signed URL rather than a

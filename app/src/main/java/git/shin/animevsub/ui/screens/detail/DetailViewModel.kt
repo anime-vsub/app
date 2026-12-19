@@ -1,6 +1,7 @@
 package git.shin.animevsub.ui.screens.detail
 
 import androidx.lifecycle.SavedStateHandle
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -18,8 +19,10 @@ import git.shin.animevsub.data.model.ServerInfo
 import git.shin.animevsub.data.model.Trigger
 import git.shin.animevsub.data.model.VoteType
 import git.shin.animevsub.data.model.WatchProgress
+import git.shin.animevsub.data.remote.api_hidden.DegradedEdgeException
 import git.shin.animevsub.data.repository.AnimeRepository
 import git.shin.animevsub.data.repository.PlaylistRepository
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -32,6 +35,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 
@@ -182,6 +186,31 @@ class DetailViewModel @Inject constructor(
     // fallback is not cancelled mid-flight.
     private const val LOCAL_SYNC_INTERVAL_MS = 5_000L
     private const val PLAYBACK_TIMEOUT_MESSAGE = "Playback timed out"
+
+    /**
+     * True when [this] (or anything it wraps) says the edge only served
+     * an embed-only degraded player page. The repository wraps API
+     * failures in `Result`, so the cause has to be walked.
+     */
+    /** True when the mirror returned a player page without a session. */
+    private fun Throwable.isUnusablePlayerPage(): Boolean {
+      var current: Throwable? = this
+      while (current != null) {
+        val message = current.message.orEmpty()
+        if (message.startsWith("Can't find id or sid")) return true
+        current = current.cause
+      }
+      return false
+    }
+
+    private fun Throwable.isDegradedEdgeFailure(): Boolean {
+      var current: Throwable? = this
+      while (current != null) {
+        if (current is DegradedEdgeException) return true
+        current = current.cause
+      }
+      return false
+    }
   }
   private var bedtimeReminderJob: Job? = null
   private var isPlayerPlaying = false
@@ -656,6 +685,9 @@ class DetailViewModel @Inject constructor(
     savedStateHandle["chapterId"] = chapter.id
     isInitialPlayback = true
     autoPlaybackRetryKey = null
+    corruptStreamRetryKey = null
+    triedServersChapter = null
+    triedServerNames.clear()
 
     if (isNewSeason) {
       loadDetail(seasonId, chapter.id, isSwitchingSeason = true)
@@ -693,6 +725,9 @@ class DetailViewModel @Inject constructor(
   private var lastUpdateJob: Job? = null
   private var isInitialPlayback = true
   private var autoPlaybackRetryKey: String? = null
+  private var corruptStreamRetryKey: String? = null
+  private var triedServersChapter: String? = null
+  private val triedServerNames = mutableSetOf<String>()
   private var pendingChapterSeasonId: String? = null
 
   fun updateHistory(currentPosMs: Long, durationMs: Long) {
@@ -1031,6 +1066,7 @@ class DetailViewModel @Inject constructor(
   fun selectServer(server: ServerInfo) {
     val chapter = _uiState.value.currentChapter ?: return
     autoPlaybackRetryKey = null
+    corruptStreamRetryKey = null
     _uiState.update {
       it.copy(
         currentServer = server,
@@ -1085,9 +1121,41 @@ class DetailViewModel @Inject constructor(
           }
         }
         .onFailure { e ->
+          // A mirror can also answer with a page that has no player
+          // session at all ("Can't find id or sid or token or avsSk").
+          // Both cases mean this mirror is unusable, so keep hopping.
+          val unusableMirror = e.isDegradedEdgeFailure() || e.isUnusablePlayerPage()
+          if (unusableMirror && tryNextServer(chapter, server)) {
+            return@onFailure
+          }
           handlePlaybackFailure(e.message ?: "Playback failed")
         }
     }
+  }
+
+  /**
+   * Some mirrors are unusable: the edge may answer with an embed-only
+   * degraded page whose seg-key secrets are rejected (undecryptable
+   * stream), or with a page that carries no player session at all.
+   * Other mirrors usually are not throttled, so hop through the
+   * remaining configured servers once per chapter instead of showing a
+   * dead player.
+   *
+   * @return true when playback continues on another server.
+   */
+  private fun tryNextServer(chapter: ChapterInfo, failed: ServerInfo): Boolean {
+    val chapterKey = chapter.id
+    if (triedServersChapter != chapterKey) {
+      triedServersChapter = chapterKey
+      triedServerNames.clear()
+    }
+    triedServerNames.add(failed.name)
+    val next = _uiState.value.servers.firstOrNull { it.name !in triedServerNames } ?: return false
+    triedServerNames.add(next.name)
+    Log.w("Playback", "mirror unusable, trying ${next.name} (tried=${triedServerNames.size})")
+    _uiState.update { it.copy(currentServer = next, isPlayerLoading = true, playerError = null) }
+    loadPlayer(chapter, next)
+    return true
   }
 
   fun playNext(): Boolean {
@@ -1115,6 +1183,31 @@ class DetailViewModel @Inject constructor(
       }
     }
     return false
+  }
+
+  /**
+   * Handles a stream that decrypted to garbage (`Cannot find sync
+   * byte`). The cached playlist/seg-keys were captured from a degraded
+   * session the edge rejects, so drop them and rebuild the player link
+   * once per chapter. A second failure on the same chapter is a real
+   * error and is surfaced to the user.
+   */
+  fun recoverCorruptStream(resumeAtMs: Long = 0L) {
+    val state = _uiState.value
+    val chapter = state.currentChapter ?: return
+    val server = state.currentServer ?: return
+    val retryKey = "${chapter.id}:${server.name}"
+    if (corruptStreamRetryKey == retryKey) {
+      handlePlaybackFailure("Source error")
+      return
+    }
+    corruptStreamRetryKey = retryKey
+    viewModelScope.launch {
+      withContext(Dispatchers.IO) {
+        runCatching { repository.invalidatePlayerCache(server) }
+      }
+      retryPlayer(resumeAtMs)
+    }
   }
 
   fun retryPlayer(resumeAtMs: Long = 0L) {

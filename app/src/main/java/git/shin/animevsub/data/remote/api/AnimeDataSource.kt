@@ -70,6 +70,15 @@ interface AnimeDataSource {
   suspend fun getServers(chapter: ChapterInfo): List<ServerInfo>
   suspend fun getPlayerLink(server: ServerInfo): PlayerData
 
+  /**
+   * Re-fetch the player link after finding out that the previously
+   * returned streams decrypt to garbage (cache poisoned by a rejected
+   * degraded session). Implementations should drop cached playlists and
+   * seg-keys for that server so the next call rebuilds them from a full
+   * session; the default is a no-op for sources that cache nothing.
+   */
+  fun invalidatePlayerCache(server: ServerInfo) = Unit
+
   val segmentUrlInterceptor: SegmentUrlInterceptor? get() = null
   val segmentDataInterceptor: SegmentDataInterceptor? get() = null
 

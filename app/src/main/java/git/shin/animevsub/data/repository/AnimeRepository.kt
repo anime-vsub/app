@@ -242,6 +242,15 @@ class AnimeRepository @Inject constructor(
     )
   }
 
+  /**
+   * Forget cached playlist/seg-keys for [server] so the next
+   * [getPlayerLink] rebuilds them from a full session. Used when the
+   * current stream decodes to garbage.
+   */
+  fun invalidatePlayerCache(server: ServerInfo) {
+    runCatching { api.invalidatePlayerCache(server) }
+  }
+
   // Skip Range
   suspend fun getSkipRange(
     animeId: String,

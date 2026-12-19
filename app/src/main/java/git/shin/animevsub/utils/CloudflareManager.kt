@@ -500,6 +500,18 @@ class CloudflareManager @Inject constructor(
     segKeyFileByIndex(fileId, index).writeBytes(keyBytes)
   }
 
+  /**
+   * Drop every cached seg-key for [fileId]. Used when playback decodes to
+   * garbage: the keys were captured from a rejected (degraded) session, so
+   * keeping them would keep producing unplayable segments.
+   */
+  fun clearSegKeys(fileId: String) {
+    val safeId = fileId.replace(Regex("[^0-9a-zA-Z_-]"), "_")
+    context.cacheDir.listFiles { file ->
+      file.isFile && file.name.startsWith("avs-seg-key-$safeId-")
+    }?.forEach { runCatching { it.delete() } }
+  }
+
   private fun segKeyFileByIndex(fileId: String, index: Int): java.io.File {
     val safeId = "$fileId-$index".replace(Regex("[^0-9a-zA-Z_-]"), "_")
     return java.io.File(context.cacheDir, "avs-seg-key-$safeId.bin")

@@ -442,6 +442,7 @@ fun DetailScreen(
                 onNextEpisode = { viewModel.playNext() },
                 onVideoEnded = { viewModel.onEpisodeEnded() },
                 onPlaybackFailed = { viewModel.handlePlaybackFailure(it) },
+                onCorruptStream = { positionMs -> viewModel.recoverCorruptStream(positionMs) },
                 servers = state.servers,
                 currentServer = state.currentServer,
                 onServerSelected = { viewModel.selectServer(it) },
