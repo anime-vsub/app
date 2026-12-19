@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.SyncDisabled
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -52,22 +53,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import git.shin.animevsub.R
 import git.shin.animevsub.data.model.ChapterInfo
 import git.shin.animevsub.data.model.DisplaySeason
 import git.shin.animevsub.data.model.WatchProgress
+import git.shin.animevsub.ui.theme.AccentContainer
+import git.shin.animevsub.ui.theme.AccentMain
+import git.shin.animevsub.ui.theme.CardBorder
 import git.shin.animevsub.ui.theme.DarkCard
-import git.shin.animevsub.ui.theme.MainColor
+import git.shin.animevsub.ui.theme.ErrorColor
+import git.shin.animevsub.ui.theme.SuccessColor
 import git.shin.animevsub.ui.theme.TextGrey
 import git.shin.animevsub.ui.theme.TextPrimary
 import git.shin.animevsub.ui.theme.TextSecondary
 import git.shin.animevsub.ui.utils.shimmerEffect
+import git.shin.animevsub.ui.utils.tvFocusScale
 
 @Composable
 fun EpisodeSelectorContent(
@@ -138,8 +142,11 @@ fun EpisodeSelectorContent(
       Text(
         text = stringResource(if (showVerticalSeasons) R.string.season_list else R.string.select_episode),
         color = TextPrimary,
-        fontSize = if (isSideMenu) 16.sp else 18.sp,
-        fontWeight = FontWeight.Bold,
+        style = if (isSideMenu) {
+          MaterialTheme.typography.titleMedium
+        } else {
+          MaterialTheme.typography.titleLarge
+        },
         modifier = Modifier.weight(1f)
       )
 
@@ -151,11 +158,11 @@ fun EpisodeSelectorContent(
               2 -> Icons.Default.SyncDisabled
               else -> Icons.Default.Sync
             },
-            contentDescription = "Sync Mode",
+            contentDescription = stringResource(R.string.sync_mode),
             tint = when (syncMode) {
-              1 -> Color(0xFF4CAF50)
-              2 -> Color(0xFFF44336)
-              else -> MainColor
+              1 -> SuccessColor
+              2 -> ErrorColor
+              else -> AccentMain
             },
             modifier = Modifier.size(20.dp)
           )
@@ -169,7 +176,7 @@ fun EpisodeSelectorContent(
         Icon(
           imageVector = if (showVerticalSeasons) Icons.Default.GridView else Icons.AutoMirrored.Filled.List,
           contentDescription = null,
-          tint = if (showVerticalSeasons) MainColor else TextPrimary,
+          tint = if (showVerticalSeasons) AccentMain else TextPrimary,
           modifier = Modifier.size(20.dp)
         )
       }
@@ -178,7 +185,7 @@ fun EpisodeSelectorContent(
         IconButton(onClick = onClose) {
           Icon(
             imageVector = Icons.Default.Close,
-            contentDescription = "Close",
+            contentDescription = stringResource(R.string.close),
             tint = TextPrimary,
             modifier = Modifier.size(20.dp)
           )
@@ -196,12 +203,12 @@ fun EpisodeSelectorContent(
         onValueChange = { searchQuery = it },
         modifier = Modifier
           .fillMaxWidth()
-          .padding(horizontal = 16.dp, vertical = 4.dp),
+          .padding(horizontal = 16.dp, vertical = 6.dp),
         placeholder = {
           Text(
             stringResource(R.string.search_episode_hint),
             color = TextGrey,
-            fontSize = 14.sp
+            style = MaterialTheme.typography.bodyMedium
           )
         },
         leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = TextGrey) },
@@ -213,15 +220,15 @@ fun EpisodeSelectorContent(
           }
         },
         singleLine = true,
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(16.dp),
         colors = OutlinedTextFieldDefaults.colors(
-          focusedBorderColor = MainColor,
-          unfocusedBorderColor = DarkCard,
+          focusedBorderColor = AccentMain,
+          unfocusedBorderColor = CardBorder,
           unfocusedContainerColor = DarkCard,
           focusedContainerColor = DarkCard,
-          cursorColor = MainColor,
-          focusedTextColor = Color.White,
-          unfocusedTextColor = Color.White
+          cursorColor = AccentMain,
+          focusedTextColor = TextPrimary,
+          unfocusedTextColor = TextPrimary
         )
       )
     }
@@ -286,16 +293,16 @@ fun EpisodeSelectorContent(
             items(12) {
               Box(
                 modifier = Modifier
-                  .height(36.dp)
+                  .height(38.dp)
                   .fillMaxWidth()
-                  .clip(RoundedCornerShape(4.dp))
+                  .clip(RoundedCornerShape(10.dp))
                   .shimmerEffect()
               )
             }
           }
         } else if (filteredChaps.isEmpty()) {
           Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(stringResource(R.string.no_episodes_found), color = TextGrey, fontSize = 14.sp)
+            Text(stringResource(R.string.no_episodes_found), color = TextGrey, style = MaterialTheme.typography.bodyMedium)
           }
         } else {
           LazyVerticalGrid(
@@ -345,12 +352,13 @@ private fun SeasonItem(
             .height(34.dp)
         }
       )
-      .clip(RoundedCornerShape(if (isFullWidth) 8.dp else 4.dp))
-      .background(if (isSelected) MainColor.copy(alpha = 0.15f) else DarkCard)
+      .tvFocusScale(scale = 1.04f)
+      .clip(RoundedCornerShape(if (isFullWidth) 12.dp else 10.dp))
+      .background(if (isSelected) AccentContainer else DarkCard)
       .border(
         width = if (isSelected) 1.5.dp else 1.dp,
-        color = if (isSelected) MainColor else Color.Transparent,
-        shape = RoundedCornerShape(if (isFullWidth) 8.dp else 4.dp)
+        color = if (isSelected) AccentMain else CardBorder,
+        shape = RoundedCornerShape(if (isFullWidth) 12.dp else 10.dp)
       )
       .clickable(onClick = onClick),
     contentAlignment = if (isFullWidth) Alignment.CenterStart else Alignment.Center
@@ -362,20 +370,24 @@ private fun SeasonItem(
       Text(
         text = season.name,
         color = if (isSelected) {
-          MainColor
+          AccentMain
         } else if (isFullWidth) {
           TextPrimary
         } else {
           TextSecondary
         },
-        fontSize = if (isFullWidth) 15.sp else 12.sp,
-        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+        style = if (isFullWidth) {
+          MaterialTheme.typography.bodyMedium
+        } else {
+          MaterialTheme.typography.labelMedium
+        },
+        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = if (isFullWidth) Modifier.weight(1f) else Modifier
       )
       if (isFullWidth && isSelected) {
-        Icon(Icons.Default.GridView, null, tint = MainColor, modifier = Modifier.size(16.dp))
+        Icon(Icons.Default.GridView, null, tint = AccentMain, modifier = Modifier.size(16.dp))
       }
     }
   }

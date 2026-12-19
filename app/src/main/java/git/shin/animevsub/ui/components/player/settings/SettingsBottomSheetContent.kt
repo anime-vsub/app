@@ -9,6 +9,8 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -23,15 +25,18 @@ import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import git.shin.animevsub.R
 import git.shin.animevsub.data.model.ServerInfo
+import git.shin.animevsub.ui.theme.CardBorder
+import git.shin.animevsub.ui.theme.TextPrimary
 import java.util.Locale
 
 @Composable
@@ -100,7 +105,17 @@ fun SettingsBottomSheetContent(
     ) { subMenu ->
       when (subMenu) {
         null -> {
-          Column {
+          Column(
+            modifier = Modifier
+              .fillMaxWidth()
+              .verticalScroll(rememberScrollState())
+          ) {
+            Text(
+              text = stringResource(R.string.settings),
+              color = TextPrimary,
+              style = MaterialTheme.typography.titleLarge,
+              modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+            )
             SettingsItem(
               icon = Icons.Default.BugReport,
               title = stringResource(R.string.report_bug),
@@ -118,7 +133,7 @@ fun SettingsBottomSheetContent(
             )
             HorizontalDivider(
               modifier = Modifier.padding(vertical = 8.dp),
-              color = Color.White.copy(alpha = 0.1f)
+              color = CardBorder.copy(alpha = 0.7f)
             )
             SettingsToggleItem(
               icon = Icons.Default.SkipNext,
@@ -183,7 +198,7 @@ fun SettingsBottomSheetContent(
             )
             HorizontalDivider(
               modifier = Modifier.padding(vertical = 8.dp),
-              color = Color.White.copy(alpha = 0.1f)
+              color = CardBorder.copy(alpha = 0.7f)
             )
             SettingsItem(
               icon = Icons.Default.Dns,

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -18,12 +19,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import git.shin.animevsub.data.model.ChapterInfo
 import git.shin.animevsub.data.model.WatchProgress
+import git.shin.animevsub.ui.theme.AccentMain
+import git.shin.animevsub.ui.theme.AccentTeal
+import git.shin.animevsub.ui.theme.CardBorder
 import git.shin.animevsub.ui.theme.LocalHistoryColor
-import git.shin.animevsub.ui.theme.MainColor
 import git.shin.animevsub.ui.theme.TextPrimary
+import git.shin.animevsub.ui.utils.tvFocusScale
 
 @Composable
 fun EpisodeItem(
@@ -35,26 +38,31 @@ fun EpisodeItem(
   progress: WatchProgress? = null,
   isLocalProgress: Boolean = false
 ) {
+  val shape = RoundedCornerShape(if (isLarge) 10.dp else 8.dp)
   Box(
     modifier = modifier
-      .height(if (isLarge) 42.dp else 36.dp)
+      .height(if (isLarge) 44.dp else 36.dp)
       .widthIn(min = if (isLarge) 0.dp else 45.dp)
-      .clip(RoundedCornerShape(if (isLarge) 6.dp else 4.dp))
-      // .background(if (isSelected) MainColor.copy(alpha = 0.1f) else DarkCard)
+      .tvFocusScale(scale = 1.04f)
+      .clip(shape)
       .border(
         width = 1.dp,
-        color = if (isSelected) MainColor else Color(0xFF3A3A3A),
-        shape = RoundedCornerShape(if (isLarge) 6.dp else 4.dp)
+        color = if (isSelected) AccentMain else CardBorder,
+        shape = shape
       )
       .clickable(onClick = onClick),
     contentAlignment = Alignment.Center
   ) {
     Text(
       text = chap.name,
-      modifier = Modifier.padding(horizontal = if (isLarge) 4.dp else 12.dp),
-      color = if (isSelected) MainColor else TextPrimary,
-      fontSize = 13.sp,
-      fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+      modifier = Modifier.padding(horizontal = if (isLarge) 6.dp else 12.dp),
+      color = if (isSelected) AccentMain else TextPrimary,
+      style = if (isLarge) {
+        MaterialTheme.typography.labelLarge
+      } else {
+        MaterialTheme.typography.labelMedium
+      },
+      fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
       maxLines = 1,
       overflow = TextOverflow.Ellipsis
     )
@@ -72,7 +80,7 @@ fun EpisodeItem(
             .fillMaxWidth()
             .height(3.dp)
             .clip(RoundedCornerShape(1.dp))
-            .background(Color.White.copy(alpha = 0.1f))
+            .background(Color.White.copy(alpha = 0.12f))
         )
         Box(
           modifier = Modifier
@@ -82,8 +90,8 @@ fun EpisodeItem(
             .background(
               when {
                 isLocalProgress -> LocalHistoryColor
-                isSelected -> Color(0xFF3B82F6)
-                else -> MainColor
+                isSelected -> AccentMain
+                else -> AccentTeal
               }
             )
         )

@@ -22,19 +22,19 @@ import androidx.compose.material.icons.filled.Feedback
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import git.shin.animevsub.R
 import git.shin.animevsub.data.model.ServerInfo
-import git.shin.animevsub.ui.theme.MainColor
+import git.shin.animevsub.ui.theme.AccentMain
+import git.shin.animevsub.ui.theme.TextPrimary
 import java.util.Locale
 
 @Composable
@@ -91,29 +91,29 @@ fun SettingsSideMenuContent(
       TextButton(
         onClick = { onSupportClick("Report") },
         modifier = Modifier.weight(1f),
-        colors = ButtonDefaults.textButtonColors(contentColor = Color.White)
+        colors = ButtonDefaults.textButtonColors(contentColor = TextPrimary)
       ) {
         Icon(Icons.Default.BugReport, null, modifier = Modifier.size(20.dp))
         Spacer(modifier = Modifier.width(4.dp))
-        Text(stringResource(R.string.report_bug), fontSize = 14.sp)
+        Text(stringResource(R.string.report_bug), style = MaterialTheme.typography.labelMedium)
       }
       TextButton(
         onClick = { onSupportClick("Feedback") },
         modifier = Modifier.weight(1f),
-        colors = ButtonDefaults.textButtonColors(contentColor = Color.White)
+        colors = ButtonDefaults.textButtonColors(contentColor = TextPrimary)
       ) {
         Icon(Icons.Default.Feedback, null, modifier = Modifier.size(20.dp))
         Spacer(modifier = Modifier.width(8.dp))
-        Text(stringResource(R.string.feedback), fontSize = 14.sp)
+        Text(stringResource(R.string.feedback), style = MaterialTheme.typography.labelMedium)
       }
       TextButton(
         onClick = onAiSummary,
         modifier = Modifier.weight(1f),
-        colors = ButtonDefaults.textButtonColors(contentColor = Color.White)
+        colors = ButtonDefaults.textButtonColors(contentColor = TextPrimary)
       ) {
         Icon(Icons.Default.AutoAwesome, null, modifier = Modifier.size(20.dp))
         Spacer(modifier = Modifier.width(8.dp))
-        Text(stringResource(R.string.ai_episode_summary), fontSize = 14.sp)
+        Text(stringResource(R.string.ai_episode_summary), style = MaterialTheme.typography.labelMedium)
       }
     }
     Spacer(modifier = Modifier.height(16.dp))
@@ -218,8 +218,8 @@ fun SettingsSideMenuContent(
         val seconds = sleepTimerRemainingSeconds % 60
         Text(
           text = stringResource(R.string.sleep_timer_remaining, String.format(Locale.getDefault(), "%02d:%02d", minutes, seconds)),
-          color = MainColor,
-          fontSize = 12.sp,
+          color = AccentMain,
+          style = MaterialTheme.typography.labelMedium,
           modifier = Modifier.padding(top = 4.dp, start = 4.dp)
         )
       }

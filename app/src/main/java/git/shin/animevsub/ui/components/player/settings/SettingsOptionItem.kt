@@ -8,34 +8,37 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import git.shin.animevsub.ui.theme.MainColor
+import git.shin.animevsub.ui.theme.AccentMain
+import git.shin.animevsub.ui.theme.TextPrimary
+import git.shin.animevsub.ui.utils.tvFocusScale
 
 @Composable
 fun SettingsOptionItem(title: String, isSelected: Boolean, onClick: () -> Unit) {
   Row(
     modifier = Modifier
       .fillMaxWidth()
+      .tvFocusScale(scale = 1.03f)
       .clickable(onClick = onClick)
       .padding(horizontal = 16.dp, vertical = 14.dp),
     verticalAlignment = Alignment.CenterVertically
   ) {
     Text(
       text = title,
-      color = if (isSelected) MainColor else Color.White,
-      fontSize = 16.sp,
-      fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+      color = if (isSelected) AccentMain else TextPrimary,
+      style = MaterialTheme.typography.bodyLarge.copy(
+        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
+      ),
       modifier = Modifier.weight(1f)
     )
     if (isSelected) {
-      Icon(Icons.Default.Check, null, tint = MainColor, modifier = Modifier.size(20.dp))
+      Icon(Icons.Default.Check, null, tint = AccentMain, modifier = Modifier.size(20.dp))
     }
   }
 }

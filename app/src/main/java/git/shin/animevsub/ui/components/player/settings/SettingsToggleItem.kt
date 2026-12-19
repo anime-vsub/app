@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -17,8 +18,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import git.shin.animevsub.ui.theme.MainColor
+import git.shin.animevsub.ui.theme.AccentMain
+import git.shin.animevsub.ui.theme.TextGrey
+import git.shin.animevsub.ui.theme.TextPrimary
+import git.shin.animevsub.ui.theme.TextSecondary
+import git.shin.animevsub.ui.utils.tvFocusScale
 
 @Composable
 fun SettingsToggleItem(
@@ -30,21 +34,28 @@ fun SettingsToggleItem(
   Row(
     modifier = Modifier
       .fillMaxWidth()
+      .tvFocusScale(scale = 1.03f)
       .clickable { onCheckedChange(!checked) }
-      .padding(horizontal = 16.dp, vertical = 12.dp),
+      .padding(horizontal = 16.dp, vertical = 10.dp),
     verticalAlignment = Alignment.CenterVertically
   ) {
-    Icon(icon, null, tint = Color.White, modifier = Modifier.size(24.dp))
+    Icon(icon, null, tint = TextSecondary, modifier = Modifier.size(22.dp))
     Spacer(modifier = Modifier.width(16.dp))
-    Text(text = title, color = Color.White, fontSize = 16.sp, modifier = Modifier.weight(1f))
+    Text(
+      text = title,
+      color = TextPrimary,
+      style = MaterialTheme.typography.bodyLarge,
+      modifier = Modifier.weight(1f)
+    )
     Switch(
       checked = checked,
       onCheckedChange = onCheckedChange,
       colors = SwitchDefaults.colors(
         checkedThumbColor = Color.White,
-        checkedTrackColor = MainColor,
-        uncheckedThumbColor = Color.White.copy(alpha = 0.6f),
-        uncheckedTrackColor = Color.White.copy(alpha = 0.1f)
+        checkedTrackColor = AccentMain,
+        uncheckedThumbColor = TextGrey,
+        uncheckedTrackColor = Color.White.copy(alpha = 0.12f),
+        uncheckedBorderColor = TextGrey.copy(alpha = 0.5f)
       )
     )
   }

@@ -10,6 +10,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -23,9 +24,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import git.shin.animevsub.R
-import git.shin.animevsub.ui.theme.MainColor
+import git.shin.animevsub.ui.theme.AccentMain
+import git.shin.animevsub.ui.theme.CardBorder
+import git.shin.animevsub.ui.theme.TextGrey
+import git.shin.animevsub.ui.theme.TextPrimary
 
 @Composable
 fun SettingsCustomSleepTimer(onSleepTimerChange: (Int) -> Unit, isSideMenu: Boolean) {
@@ -57,16 +60,25 @@ fun SettingsCustomSleepTimer(onSleepTimerChange: (Int) -> Unit, isSideMenu: Bool
       OutlinedTextField(
         value = value,
         onValueChange = { if (it.all { char -> char.isDigit() } && it.length <= 4) value = it },
-        placeholder = { Text(stringResource(R.string.sleep_timer_custom_hint), fontSize = 12.sp) },
+        placeholder = {
+          Text(
+            stringResource(R.string.sleep_timer_custom_hint),
+            style = MaterialTheme.typography.bodySmall
+          )
+        },
         modifier = Modifier.width(if (isSideMenu) 100.dp else 140.dp),
         singleLine = true,
-        textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 14.sp),
+        textStyle = MaterialTheme.typography.bodyMedium.copy(color = TextPrimary),
         colors = OutlinedTextFieldDefaults.colors(
-          focusedBorderColor = MainColor,
-          unfocusedBorderColor = Color.White.copy(alpha = 0.3f),
+          focusedBorderColor = AccentMain,
+          unfocusedBorderColor = CardBorder,
           focusedContainerColor = Color.Transparent,
           unfocusedContainerColor = Color.Transparent,
-          cursorColor = MainColor
+          cursorColor = AccentMain,
+          focusedTextColor = TextPrimary,
+          unfocusedTextColor = TextPrimary,
+          focusedPlaceholderColor = TextGrey,
+          unfocusedPlaceholderColor = TextGrey
         )
       )
       IconButton(
@@ -79,10 +91,10 @@ fun SettingsCustomSleepTimer(onSleepTimerChange: (Int) -> Unit, isSideMenu: Bool
         },
         enabled = value.isNotEmpty()
       ) {
-        Icon(Icons.Default.Check, null, tint = if (value.isNotEmpty()) MainColor else Color.Gray)
+        Icon(Icons.Default.Check, null, tint = if (value.isNotEmpty()) AccentMain else TextGrey)
       }
       IconButton(onClick = { showInput = false }) {
-        Icon(Icons.Default.Close, null, tint = Color.White.copy(alpha = 0.6f))
+        Icon(Icons.Default.Close, null, tint = TextGrey)
       }
     }
   }

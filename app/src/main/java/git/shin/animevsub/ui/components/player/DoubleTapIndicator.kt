@@ -17,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,9 +29,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import git.shin.animevsub.ui.theme.AccentMain
 import kotlinx.coroutines.launch
 
 @Composable
@@ -64,9 +64,9 @@ fun DoubleTapIndicator(
       .background(
         brush = Brush.horizontalGradient(
           colors = if (isForward) {
-            listOf(Color.Transparent, Color.White.copy(alpha = 0.25f))
+            listOf(Color.Transparent, AccentMain.copy(alpha = 0.28f))
           } else {
-            listOf(Color.White.copy(alpha = 0.25f), Color.Transparent)
+            listOf(AccentMain.copy(alpha = 0.28f), Color.Transparent)
           }
         ),
         shape = if (isForward) {
@@ -96,8 +96,7 @@ fun DoubleTapIndicator(
       Text(
         text = text,
         color = Color.White,
-        fontSize = 12.sp,
-        fontWeight = FontWeight.Bold
+        style = MaterialTheme.typography.labelMedium
       )
     }
   }

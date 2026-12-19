@@ -10,34 +10,48 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import git.shin.animevsub.ui.theme.TextGrey
+import git.shin.animevsub.ui.theme.TextPrimary
+import git.shin.animevsub.ui.theme.TextSecondary
+import git.shin.animevsub.ui.utils.tvFocusScale
 
 @Composable
 fun SettingsItem(icon: ImageVector, title: String, value: String? = null, onClick: () -> Unit) {
   Row(
     modifier = Modifier
       .fillMaxWidth()
+      .tvFocusScale(scale = 1.03f)
       .clickable(onClick = onClick)
       .padding(horizontal = 16.dp, vertical = 14.dp),
     verticalAlignment = Alignment.CenterVertically
   ) {
-    Icon(icon, null, tint = Color.White, modifier = Modifier.size(24.dp))
+    Icon(icon, null, tint = TextSecondary, modifier = Modifier.size(22.dp))
     Spacer(modifier = Modifier.width(16.dp))
-    Text(text = title, color = Color.White, fontSize = 16.sp, modifier = Modifier.weight(1f))
+    Text(
+      text = title,
+      color = TextPrimary,
+      style = MaterialTheme.typography.bodyLarge,
+      modifier = Modifier.weight(1f)
+    )
     if (value != null) {
-      Text(text = value, color = Color.White.copy(alpha = 0.6f), fontSize = 14.sp)
+      Spacer(modifier = Modifier.width(8.dp))
+      Text(
+        text = value,
+        color = TextGrey,
+        style = MaterialTheme.typography.bodyMedium
+      )
       Spacer(modifier = Modifier.width(4.dp))
       Icon(
         Icons.Default.ChevronRight,
         null,
-        tint = Color.White.copy(alpha = 0.3f),
+        tint = TextGrey,
         modifier = Modifier.size(18.dp)
       )
     }

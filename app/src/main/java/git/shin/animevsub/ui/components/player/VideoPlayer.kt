@@ -15,9 +15,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -26,54 +24,34 @@ import androidx.compose.foundation.gestures.calculateCentroidSize
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BrightnessLow
-import androidx.compose.material.icons.filled.Dns
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.Fullscreen
-import androidx.compose.material.icons.filled.FullscreenExit
-import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SlowMotionVideo
-import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -92,13 +70,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.KeyEventType
@@ -110,12 +85,9 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
@@ -147,13 +119,9 @@ import git.shin.animevsub.data.model.PlayerConfig
 import git.shin.animevsub.data.model.ServerInfo
 import git.shin.animevsub.data.model.WatchProgress
 import git.shin.animevsub.data.remote.TransformableDataSourceFactory
-import git.shin.animevsub.ui.components.player.settings.SettingsBottomSheetContent
-import git.shin.animevsub.ui.components.player.settings.SettingsSideMenuContent
-import git.shin.animevsub.ui.styles.SmallTextStyle
-import git.shin.animevsub.ui.theme.DarkSurface
-import git.shin.animevsub.ui.theme.MainColor
-import git.shin.animevsub.ui.utils.formatDuration
+import git.shin.animevsub.ui.theme.TextSecondary
 import git.shin.animevsub.ui.utils.rememberScreenState
+import git.shin.animevsub.ui.utils.tvFocusScale
 import git.shin.animevsub.utils.StreamStallDetector
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -320,9 +288,7 @@ fun VideoPlayer(
 
   val anyMenuVisible = showEpisodeSideMenu || showServerSideMenu || showSettingsSideMenu || showSettingsBottomSheet || showSpeedMenu || showQualityMenu
 
-  data class QualityInfo(val label: String, val group: Tracks.Group, val trackIndex: Int)
-
-  var availableQualities by remember { mutableStateOf<List<QualityInfo>>(emptyList()) }
+  var availableQualities by remember { mutableStateOf<List<PlayerQualityInfo>>(emptyList()) }
   var selectedQualityLabel by remember { mutableStateOf("Auto") }
 
   var notificationText by remember { mutableStateOf("") }
@@ -493,12 +459,14 @@ fun VideoPlayer(
           }
 
           override fun onTracksChanged(tracks: Tracks) {
-            val qualities = mutableListOf<QualityInfo>()
+            val qualities = mutableListOf<PlayerQualityInfo>()
             tracks.groups.forEach { group ->
               if (group.type == C.TRACK_TYPE_VIDEO) {
                 for (i in 0 until group.length) {
                   val format = group.getTrackFormat(i)
-                  if (format.height > 0) qualities.add(QualityInfo("${format.height}p", group, i))
+                  if (format.height > 0) {
+                    qualities.add(PlayerQualityInfo("${format.height}p", group.mediaTrackGroup, i))
+                  }
                 }
               }
             }
@@ -511,7 +479,7 @@ fun VideoPlayer(
             } else {
               var foundLabel = "Auto"
               availableQualities.forEach { q ->
-                val override = params.overrides[q.group.mediaTrackGroup]
+                val override = params.overrides[q.mediaTrackGroup]
                 if (override != null && override.trackIndices.contains(q.trackIndex)) {
                   foundLabel =
                     q.label
@@ -533,7 +501,66 @@ fun VideoPlayer(
     }
   }
   var isControlsVisible by remember { mutableStateOf(true) }
-  val speeds = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
+  val showLoading = (isLoading || isBuffering || playerData == null) && !isDragging
+
+  fun applyQuality(quality: PlayerQualityInfo?) {
+    val builder = exoPlayer.trackSelectionParameters.buildUpon()
+    if (quality == null) {
+      builder.clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+    } else {
+      builder.setOverrideForType(
+        TrackSelectionOverride(quality.mediaTrackGroup, quality.trackIndex)
+      )
+    }
+    exoPlayer.trackSelectionParameters = builder.build()
+  }
+
+  val settingsState = PlayerSettingsState(
+    servers = servers,
+    currentServer = currentServer,
+    qualities = availableQualities.map { it.label },
+    currentQuality = selectedQualityLabel,
+    playbackSpeed = playbackSpeed,
+    volumeGestureEnabled = volumeGestureEnabled,
+    brightnessGestureEnabled = brightnessGestureEnabled,
+    autoSkipEnabled = autoSkipEnabled,
+    autoNextEnabled = autoNextEnabled,
+    doubleTapSkipDuration = doubleTapSkipDuration,
+    longPressSpeed = longPressSpeedValue,
+    syncMode = syncMode,
+    sleepTimerMinutes = sleepTimerMinutes,
+    pauseAfterCurrentEpisode = pauseAfterCurrentEpisode,
+    sleepTimerRemainingSeconds = sleepTimerRemainingSeconds
+  )
+
+  val settingsActions = PlayerSettingsActions(
+    onServerSelected = { onServerSelected(it); showSettingsSideMenu = false },
+    onQualitySelected = { label ->
+      applyQuality(availableQualities.find { it.label == label })
+      showSettingsSideMenu = false
+    },
+    onSpeedSelected = { exoPlayer.setPlaybackSpeed(it); showSettingsSideMenu = false },
+    onVolumeGestureToggle = { scope.launch { preferencesManager.setVolumeGesture(it) } },
+    onBrightnessGestureToggle = { scope.launch { preferencesManager.setBrightnessGesture(it) } },
+    onAutoSkipToggle = { scope.launch { preferencesManager.setAutoSkip(it) } },
+    onAutoNextToggle = onAutoNextToggle,
+    onDoubleTapSkipChange = { scope.launch { preferencesManager.setDoubleTapSkip(it) } },
+    onLongPressSpeedChange = { scope.launch { preferencesManager.setLongPressSpeed(it) } },
+    onSyncModeChange = onSyncModeChange,
+    onSleepTimerChange = onSleepTimerChange,
+    onPauseAfterCurrentEpisodeChange = onPauseAfterCurrentEpisodeChange,
+    onAiSummary = {
+      onAiSummary(exoPlayer.currentPosition)
+      showSettingsSideMenu = false
+      showSettingsBottomSheet = false
+      settingsSubMenu = null
+    },
+    onDismiss = {
+      showSettingsSideMenu = false
+      showSettingsBottomSheet = false
+      settingsSubMenu = null
+    }
+  )
 
   LaunchedEffect(isAutoNexting) {
     if (isAutoNexting) {
@@ -1331,17 +1358,7 @@ fun VideoPlayer(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-      AnimatedVisibility(
-        visible = isControlsVisible && errorMessage == null && !isInPipMode,
-        enter = fadeIn(),
-        exit = fadeOut()
-      ) {
-        Box(
-          modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.5f))
-        )
-      }
+      PlayerScrims(visible = isControlsVisible && errorMessage == null && !isInPipMode)
 
       AnimatedVisibility(
         visible = (isControlsVisible || isDragging) && !isInPipMode,
@@ -1351,12 +1368,22 @@ fun VideoPlayer(
         Row(
           modifier = Modifier
             .fillMaxWidth()
-            .padding(top = if (isFullScreen) 32.dp else 16.dp)
+            .windowInsetsPadding(
+              WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+            )
+            .padding(top = if (isFullScreen) 8.dp else 4.dp)
             .padding(horizontal = 8.dp, vertical = 2.dp),
           verticalAlignment = Alignment.CenterVertically
         ) {
-          IconButton(onClick = { if (isFullScreen) onFullScreenChange(false) else onBack() }) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = Color.White)
+          IconButton(
+            onClick = { if (isFullScreen) onFullScreenChange(false) else onBack() },
+            modifier = Modifier.tvFocusScale(scale = 1.08f)
+          ) {
+            Icon(
+              Icons.AutoMirrored.Filled.ArrowBack,
+              contentDescription = stringResource(R.string.back),
+              tint = Color.White
+            )
           }
           Column(
             modifier = Modifier
@@ -1366,26 +1393,30 @@ fun VideoPlayer(
             Text(
               text = title,
               color = Color.White,
-              fontSize = if (isFullScreen) 18.sp else 15.sp,
-              fontWeight = FontWeight.Bold,
+              style = if (isFullScreen) {
+                MaterialTheme.typography.titleMedium
+              } else {
+                MaterialTheme.typography.bodyMedium
+              },
               maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-              style = SmallTextStyle
+              overflow = TextOverflow.Ellipsis
             )
             if (subtitle.isNotEmpty()) {
               Text(
                 text = stringResource(id = R.string.episode_label, subtitle),
-                color = Color.White.copy(alpha = 0.7f),
-                fontSize = if (isFullScreen) 16.sp else 13.sp,
+                color = TextSecondary,
+                style = MaterialTheme.typography.labelMedium,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = SmallTextStyle
+                overflow = TextOverflow.Ellipsis
               )
             }
           }
-          IconButton(onClick = {
-            reloadStream(currentTime, manual = true)
-          }) { Icon(Icons.Default.Refresh, null, tint = Color.White) }
+          IconButton(
+            onClick = {
+              reloadStream(currentTime, manual = true)
+            },
+            modifier = Modifier.tvFocusScale(scale = 1.08f)
+          ) { Icon(Icons.Default.Refresh, null, tint = Color.White) }
 //          IconButton(
 //            onClick = {
 //              val router = MediaRouter.getInstance(context)
@@ -1400,132 +1431,62 @@ fun VideoPlayer(
 //          ) {
 //            Icon(Icons.Default.Cast, "Cast", tint = Color.White)
 //          }
-          IconButton(onClick = {
-            if (isFullScreen) {
-              showSettingsSideMenu = true
-            } else {
-              showSettingsBottomSheet =
-                true
-            }; isControlsVisible = false
-          }) {
-            Icon(Icons.Default.Settings, "Settings", tint = Color.White)
+          IconButton(
+            onClick = {
+              if (isFullScreen) {
+                showSettingsSideMenu = true
+              } else {
+                showSettingsBottomSheet = true
+              }
+              isControlsVisible = false
+            },
+            modifier = Modifier.tvFocusScale(scale = 1.08f)
+          ) {
+            Icon(
+              Icons.Default.Settings,
+              contentDescription = stringResource(R.string.settings),
+              tint = Color.White
+            )
           }
         }
       }
 
       if (errorMessage != null && !isInPipMode) {
-        Column(
-          modifier = Modifier
-            .align(Alignment.Center)
-            .padding(16.dp),
-          horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-          Icon(
-            Icons.Default.ErrorOutline,
-            null,
-            tint = Color.White.copy(alpha = 0.8f),
-            modifier = Modifier.size(48.dp)
-          )
-          Spacer(modifier = Modifier.height(8.dp))
-          Text(
-            text = errorMessage,
-            color = Color.White,
-            fontSize = 14.sp,
-            textAlign = TextAlign.Center
-          )
-          Spacer(modifier = Modifier.height(16.dp))
-          Button(
-            onClick = {
-              reloadStream(currentTime, manual = true)
-            },
-            colors = ButtonDefaults.buttonColors(containerColor = MainColor)
-          ) { Text(stringResource(R.string.retry)) }
-        }
-      } else {
-        val showLoading = (isLoading || isBuffering || playerData == null) && !isDragging
-        if (showLoading && !isInPipMode) {
-          CircularProgressIndicator(
-            modifier = Modifier
-              .align(Alignment.Center)
-              .size(42.dp)
-              .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null
-              ) { exoPlayer.pause() },
-            color = Color.White, strokeWidth = 3.dp
-          )
-        }
-        AnimatedVisibility(
-          visible = (isControlsVisible || isDragging) && !isInPipMode,
-          enter = fadeIn(),
-          exit = fadeOut(),
+        PlayerErrorCard(
+          message = errorMessage,
+          onRetry = { reloadStream(currentTime, manual = true) },
           modifier = Modifier.align(Alignment.Center)
-        ) {
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(48.dp)
-          ) {
-            IconButton(onClick = {
-              exoPlayer.seekTo(
-                (exoPlayer.currentPosition - 10000).coerceAtLeast(
-                  0
-                )
-              )
-            }, modifier = Modifier.size(32.dp), enabled = playerData != null) {
-              Icon(
-                Icons.Default.Replay10,
-                "Rewind 10s",
-                tint = if (playerData != null) Color.White else Color.White.copy(alpha = 0.5f),
-                modifier = Modifier.fillMaxSize()
-              )
-            }
-            if (!showLoading) {
-              IconButton(
-                onClick = { if (isPlaying) exoPlayer.pause() else exoPlayer.play() },
-                modifier = Modifier.size(48.dp)
-              ) {
-                Icon(
-                  if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                  if (isPlaying) "Pause" else "Play",
-                  tint = Color.White,
-                  modifier = Modifier.fillMaxSize()
-                )
-              }
-            } else {
-              Spacer(modifier = Modifier.size(48.dp))
-            }
-            IconButton(onClick = {
-              exoPlayer.seekTo(
-                (exoPlayer.currentPosition + 10000).coerceAtMost(
-                  exoPlayer.duration
-                )
-              )
-            }, modifier = Modifier.size(32.dp), enabled = playerData != null) {
-              Icon(
-                Icons.Default.Forward10,
-                "Forward 10s",
-                tint = if (playerData != null) Color.White else Color.White.copy(alpha = 0.5f),
-                modifier = Modifier.fillMaxSize()
-              )
-            }
-          }
+        )
+      } else {
+        if (showLoading && !isInPipMode) {
+          PlayerLoadingIndicator(
+            onPause = { exoPlayer.pause() },
+            modifier = Modifier.align(Alignment.Center)
+          )
         }
+        PlayerCenterControls(
+          visible = (isControlsVisible || isDragging) && !isInPipMode,
+          isPlaying = isPlaying,
+          showPlayButton = !showLoading,
+          enabled = playerData != null,
+          onRewind = {
+            exoPlayer.seekTo((exoPlayer.currentPosition - 10000).coerceAtLeast(0))
+          },
+          onTogglePlay = { if (isPlaying) exoPlayer.pause() else exoPlayer.play() },
+          onForward = {
+            exoPlayer.seekTo(
+              (exoPlayer.currentPosition + 10000).coerceAtMost(exoPlayer.duration)
+            )
+          },
+          modifier = Modifier.align(Alignment.Center)
+        )
       }
 
       if (isDragging) {
-        Box(
-          modifier = Modifier
-            .align(Alignment.Center)
-            .background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(4.dp))
-            .padding(horizontal = 8.dp, vertical = 4.dp)
-        ) {
-          Text(
-            text = formatDuration(dragTime),
-            color = Color.White,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold
-          )
-        }
+        PlayerDragTimeLabel(
+          timeMs = dragTime,
+          modifier = Modifier.align(Alignment.Center)
+        )
       }
 
       if (showGestureIndicator) {
@@ -1547,56 +1508,16 @@ fun VideoPlayer(
       }
 
       if ((isLongPressing || (videoZoomScale > 1.01f && isInteractingWithZoom)) && !isDragging) {
-        val labelText = when {
-          isLongPressing -> "${longPressSpeedValue}x"
-          videoZoomScale >= 2.99f -> context.getString(R.string.video_aspect_zoom_format, videoZoomScale)
-          videoZoomScale <= 1.01f -> context.getString(R.string.video_aspect_original)
-          else -> {
-            val videoSize = exoPlayer.videoSize
-            if (videoSize.width > 0 && videoSize.height > 0) {
-              val videoAspect = videoSize.width.toFloat() / videoSize.height.toFloat()
-              val screenWidth = containerSize.width.toFloat()
-              val screenHeight = containerSize.height.toFloat()
-              val screenAspect = if (screenWidth > 0) screenWidth / screenHeight else 1.777f
-              val fitScale = if (videoAspect > screenAspect) {
-                screenHeight / (screenWidth / videoAspect)
-              } else {
-                screenWidth / (screenHeight * videoAspect)
-              }
-              if (abs(videoZoomScale - fitScale) < 0.02f) {
-                context.getString(R.string.video_aspect_zoom_fill)
-              } else {
-                context.getString(R.string.video_aspect_zoom_format, videoZoomScale)
-              }
-            } else {
-              context.getString(R.string.video_aspect_zoom_format, videoZoomScale)
-            }
-          }
-        }
-
-        Box(
-          modifier = Modifier
-            .align(Alignment.TopCenter)
-            .padding(top = if (isFullScreen) 48.dp else 16.dp)
-            .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(20.dp))
-            .padding(horizontal = 12.dp, vertical = 6.dp)
-        ) {
-          Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-              if (isLongPressing) Icons.Default.Speed else Icons.Default.Fullscreen,
-              null,
-              tint = MainColor,
-              modifier = Modifier.size(16.dp)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-              text = labelText,
-              color = Color.White,
-              fontSize = 14.sp,
-              fontWeight = FontWeight.Bold
-            )
-          }
-        }
+        PlayerZoomBadge(
+          isLongPressing = isLongPressing,
+          longPressSpeed = longPressSpeedValue,
+          zoomScale = videoZoomScale,
+          videoWidth = exoPlayer.videoSize.width,
+          videoHeight = exoPlayer.videoSize.height,
+          containerSize = containerSize,
+          isFullScreen = isFullScreen,
+          modifier = Modifier.align(Alignment.TopCenter)
+        )
       }
 
       if (showSkipNotification) {
@@ -1610,450 +1531,112 @@ fun VideoPlayer(
           onClose = { showSkipNotification = false },
           modifier = Modifier
             .align(Alignment.BottomEnd)
+            .windowInsetsPadding(
+              WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.End)
+            )
             .padding(
-              end = if (isFullScreen) 32.dp else 16.dp,
+              end = if (isFullScreen) 24.dp else 16.dp,
               bottom = if (isFullScreen) 32.dp else 24.dp
             )
         )
       }
 
-      AnimatedVisibility(
-        visible = showNotification,
-        enter = fadeIn() + slideInVertically { -it },
-        exit = fadeOut() + slideOutVertically { -it },
-        modifier = Modifier
-          .align(Alignment.TopCenter)
-          .padding(
-            top = if (isFullScreen) 48.dp else 16.dp
-          )
-      ) {
-        Box(
-          modifier = Modifier
-            .clip(RoundedCornerShape(20.dp))
-            .background(Color.Black.copy(alpha = 0.6f))
-            .clickable(enabled = isNotificationClickable) {
-              showNotification = false
-              isNotificationClickable = false
-              isAutoNexting = false
-              onNextEpisode()
-            }
-            .padding(horizontal = 12.dp, vertical = 6.dp)
-        ) {
-          Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(notificationIcon, null, tint = MainColor, modifier = Modifier.size(16.dp))
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-              text = notificationText,
-              color = Color.White,
-              fontSize = 12.sp,
-              fontWeight = FontWeight.Bold
-            )
-          }
-        }
-      }
-
-      AnimatedVisibility(
-        visible = (isControlsVisible || isSeeking) && errorMessage == null && !isInPipMode,
-        enter = fadeIn() + slideInVertically { it },
-        exit = fadeOut() + slideOutVertically { it },
-        modifier = Modifier.align(Alignment.BottomCenter)
-      ) {
-        Column(
-          modifier = Modifier
-            .fillMaxWidth()
-            .padding(
-              horizontal = if (isFullScreen) 32.dp else 12.dp,
-              vertical = if (isFullScreen) 16.dp else 2.dp
-            )
-        ) {
-          if (isControlsVisible || isDragging) {
-            Row(
-              modifier = Modifier
-                .fillMaxWidth()
-                .height(28.dp),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically
-            ) {
-              Text(
-                text = "${formatDuration(if (isDragging) dragTime else currentTime)} / ${formatDuration(duration)}",
-                color = Color.White,
-                fontSize = if (isFullScreen) 16.sp else 13.sp
-              )
-              Row(verticalAlignment = Alignment.CenterVertically) {
-                if (!isFullScreen) {
-                  PlayerControlSmallButton(
-                    icon = Icons.Default.AutoAwesome,
-                    onClick = { onAiSummary(exoPlayer.currentPosition) }
-                  )
-                }
-                IconButton(
-                  onClick = { onFullScreenChange(!isFullScreen) },
-                  modifier = Modifier.size(28.dp)
-                ) {
-                  Icon(
-                    if (isFullScreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
-                    "Toggle Full Screen",
-                    tint = Color.White,
-                    modifier = Modifier.fillMaxSize()
-                  )
-                }
-              }
-            }
-          }
-
-          Slider(
-            value = (if (isDragging) dragTime else currentTime).toFloat(),
-            onValueChange = {
-              isDragging = true
-              dragTime = it.toLong()
-            },
-            onValueChangeFinished = {
-              exoPlayer.seekTo(dragTime)
-              // Keep the label on the seek target until the sampler catches
-              // up, instead of flashing the old position.
-              currentTime = dragTime
-              lastPlaybackPosition = dragTime
-              isDragging = false
-            },
-            valueRange = 0f..duration.toFloat().coerceAtLeast(1f),
-            colors = SliderDefaults.colors(
-              activeTrackColor = MainColor,
-              inactiveTrackColor = Color.White.copy(alpha = 0.2f),
-              thumbColor = Color.Transparent
-            ),
-            thumb = {
-              if (isDragging || isControlsVisible) {
-                Box(
-                  modifier = Modifier.size(24.dp),
-                  contentAlignment = Alignment.Center
-                ) {
-                  Box(
-                    modifier = Modifier
-                      .size(12.dp)
-                      .background(MainColor, CircleShape)
-                      .border(1.dp, Color.White, CircleShape)
-                  )
-                }
-              }
-            },
-            track = { sliderState ->
-              Box(
-                modifier = Modifier
-                  .fillMaxWidth()
-                  .height(24.dp),
-                contentAlignment = Alignment.Center
-              ) {
-                Canvas(
-                  modifier = Modifier
-                    .fillMaxWidth()
-                    .height(3.dp)
-                ) {
-                  val trackWidth = size.width
-                  val trackH = size.height
-                  val radius = trackH / 2
-                  drawRoundRect(
-                    color = Color.White.copy(alpha = 0.2f),
-                    cornerRadius = CornerRadius(radius, radius)
-                  )
-                  if (duration > 0) {
-                    val bufferedEnd = (bufferedPosition.toFloat() / duration) * trackWidth
-                    drawRoundRect(
-                      color = Color.White.copy(alpha = 0.4f),
-                      size = Size(bufferedEnd, trackH),
-                      cornerRadius = CornerRadius(radius, radius)
-                    )
-                  }
-                  drawRoundRect(
-                    color = MainColor,
-                    size = Size(
-                      (sliderState.value / sliderState.valueRange.endInclusive) * trackWidth,
-                      trackH
-                    ),
-                    cornerRadius = CornerRadius(radius, radius)
-                  )
-                  introRange?.let { range ->
-                    if (duration > 0) {
-                      val start =
-                        (range.first.toFloat() * 1000 / duration).coerceIn(0f, 1f) * trackWidth
-                      val end =
-                        (range.last.toFloat() * 1000 / duration).coerceIn(0f, 1f) * trackWidth
-                      drawRect(
-                        color = Color(0xFF2196F3),
-                        topLeft = Offset(start, 0f),
-                        size = Size((end - start).coerceAtLeast(0f), trackH)
-                      )
-                    }
-                  }
-                  outroRange?.let { range ->
-                    if (duration > 0) {
-                      val start =
-                        (range.first.toFloat() * 1000 / duration).coerceIn(0f, 1f) * trackWidth
-                      val end =
-                        (range.last.toFloat() * 1000 / duration).coerceIn(0f, 1f) * trackWidth
-                      drawRect(
-                        color = Color(0xFF2196F3),
-                        topLeft = Offset(start, 0f),
-                        size = Size((end - start).coerceAtLeast(0f), trackH)
-                      )
-                    }
-                  }
-                }
-              }
-            },
-            modifier = Modifier.height(24.dp)
-          )
-
-          if ((isControlsVisible || isDragging) && isFullScreen) {
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically
-            ) {
-              Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PlayerControlSmallButton(
-                  icon = Icons.Default.SkipNext,
-                  text = stringResource(R.string.next_ep),
-                  onClick = onNextEpisode
-                )
-                PlayerControlSmallButton(
-                  icon = Icons.AutoMirrored.Filled.PlaylistPlay,
-                  onClick = {
-                    showEpisodeSideMenu = true; isControlsVisible = false
-                  }
-                )
-                PlayerControlSmallButton(
-                  icon = Icons.Default.AutoAwesome,
-                  onClick = { onAiSummary(exoPlayer.currentPosition) }
-                )
-              }
-              Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PlayerControlSmallButton(
-                  icon = Icons.Default.Dns,
-                  onClick = {
-                    showServerSideMenu = true; isControlsVisible = false
-                  }
-                )
-                Box {
-                  PlayerControlSmallButton(
-                    icon = Icons.Default.HighQuality,
-                    text = selectedQualityLabel,
-                    onClick = { showQualityMenu = true }
-                  )
-                  DropdownMenu(
-                    expanded = showQualityMenu,
-                    onDismissRequest = { showQualityMenu = false },
-                    modifier = Modifier.background(Color(0xFF2B2B2B))
-                  ) {
-                    DropdownMenuItem(
-                      text = {
-                        Text(
-                          "Auto",
-                          color = if (selectedQualityLabel == "Auto") MainColor else Color.White
-                        )
-                      },
-                      onClick = {
-                        exoPlayer.trackSelectionParameters =
-                          exoPlayer.trackSelectionParameters.buildUpon()
-                            .clearOverridesOfType(C.TRACK_TYPE_VIDEO).build(); showQualityMenu =
-                          false
-                      }
-                    )
-                    availableQualities.forEach { quality ->
-                      DropdownMenuItem(
-                        text = {
-                          Text(
-                            quality.label,
-                            color = if (selectedQualityLabel == quality.label) MainColor else Color.White
-                          )
-                        },
-                        onClick = {
-                          exoPlayer.trackSelectionParameters =
-                            exoPlayer.trackSelectionParameters.buildUpon().setOverrideForType(
-                              TrackSelectionOverride(
-                                quality.group.mediaTrackGroup,
-                                quality.trackIndex
-                              )
-                            ).build(); selectedQualityLabel = quality.label; showQualityMenu = false
-                        }
-                      )
-                    }
-                  }
-                }
-                Box {
-                  PlayerControlSmallButton(
-                    icon = Icons.Default.SlowMotionVideo,
-                    text = "${if (playbackSpeed % 1.0f == 0.0f) playbackSpeed.toInt() else playbackSpeed}x",
-                    onClick = { showSpeedMenu = true }
-                  )
-                  DropdownMenu(
-                    expanded = showSpeedMenu,
-                    onDismissRequest = { showSpeedMenu = false },
-                    modifier = Modifier.background(Color(0xFF2B2B2B))
-                  ) {
-                    speeds.forEach { speed ->
-                      DropdownMenuItem(text = {
-                        Text(
-                          "${speed}x",
-                          color = if (playbackSpeed == speed) MainColor else Color.White
-                        )
-                      }, onClick = { exoPlayer.setPlaybackSpeed(speed); showSpeedMenu = false })
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-
-      PlayerSideMenu(visible = showEpisodeSideMenu, onDismiss = { showEpisodeSideMenu = false }) {
-        EpisodeSelectorContent(
-          displaySeasons = displaySeasons,
-          activeDisplaySeasonId = activeDisplaySeasonId,
-          episodes = episodes,
-          currentEpisodeId = currentEpisode?.id,
-          onSeasonClick = onSeasonSelected,
-          onChapterClick = { chap, seasonId ->
-            onEpisodeSelected(
-              chap,
-              seasonId
-            ); showEpisodeSideMenu = false
+      if (showNotification) {
+        PlayerNotificationPill(
+          text = notificationText,
+          icon = notificationIcon,
+          clickable = isNotificationClickable,
+          onClick = {
+            showNotification = false
+            isNotificationClickable = false
+            isAutoNexting = false
+            onNextEpisode()
           },
-          chapterProgress = chapterProgress,
-          isSideMenu = true,
-          onClose = { showEpisodeSideMenu = false },
-          isLoading = isEpisodesLoading,
-          isLocalProgress = isLocalOnly
+          modifier = Modifier
+            .align(Alignment.TopCenter)
+            .windowInsetsPadding(
+              WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+            )
+            .padding(top = if (isFullScreen) 12.dp else 16.dp)
         )
       }
-      PlayerSideMenu(
+
+      PlayerBottomBar(
+        visible = (isControlsVisible || isSeeking) && errorMessage == null && !isInPipMode,
+        isFullScreen = isFullScreen,
+        showPositionRow = isControlsVisible || isDragging,
+        positionMs = if (isDragging) dragTime else currentTime,
+        durationMs = duration,
+        bufferedMs = bufferedPosition,
+        introRange = introRange,
+        outroRange = outroRange,
+        isDragging = isDragging,
+        onDrag = {
+          isDragging = true
+          dragTime = it
+        },
+        onDragFinished = {
+          exoPlayer.seekTo(dragTime)
+          // Keep the label on the seek target until the sampler catches up,
+          // instead of flashing the old position.
+          currentTime = dragTime
+          lastPlaybackPosition = dragTime
+          isDragging = false
+        },
+        onFullScreenToggle = { onFullScreenChange(!isFullScreen) },
+        onAiSummary = { onAiSummary(exoPlayer.currentPosition) },
+        onNextEpisode = onNextEpisode,
+        onOpenEpisodes = {
+          showEpisodeSideMenu = true
+          isControlsVisible = false
+        },
+        onOpenServers = {
+          showServerSideMenu = true
+          isControlsVisible = false
+        },
+        playbackSpeed = playbackSpeed,
+        onSpeedChange = { exoPlayer.setPlaybackSpeed(it) },
+        qualities = availableQualities,
+        selectedQuality = selectedQualityLabel,
+        onQualitySelected = { quality -> applyQuality(quality) }
+      )
+
+      PlayerEpisodeSideMenu(
+        visible = showEpisodeSideMenu,
+        onDismiss = { showEpisodeSideMenu = false },
+        displaySeasons = displaySeasons,
+        activeDisplaySeasonId = activeDisplaySeasonId,
+        episodes = episodes,
+        currentEpisodeId = currentEpisode?.id,
+        onSeasonSelected = onSeasonSelected,
+        onEpisodeSelected = { chapter, seasonId ->
+          onEpisodeSelected(chapter, seasonId)
+          showEpisodeSideMenu = false
+        },
+        chapterProgress = chapterProgress,
+        isLoading = isEpisodesLoading,
+        isLocalProgress = isLocalOnly
+      )
+      PlayerServerSideMenu(
         visible = showServerSideMenu,
         onDismiss = { showServerSideMenu = false },
-        title = stringResource(R.string.server_label)
-      ) {
-        ServerSelectorContent(
-          servers = servers,
-          currentServer = currentServer,
-          onServerClick = { onServerSelected(it); showServerSideMenu = false }
-        )
-      }
-      PlayerSideMenu(
+        servers = servers,
+        currentServer = currentServer,
+        onServerSelected = onServerSelected
+      )
+      PlayerSettingsSideMenu(
         visible = showSettingsSideMenu,
-        onDismiss = { showSettingsSideMenu = false },
-        title = stringResource(R.string.settings)
-      ) {
-        SettingsSideMenuContent(
-          servers = servers,
-          currentServer = currentServer,
-          onServerSelected = { onServerSelected(it); showSettingsSideMenu = false },
-          qualities = availableQualities.map { it.label },
-          currentQuality = selectedQualityLabel,
-          onQualitySelected = { label ->
-            if (label == "Auto") {
-              exoPlayer.trackSelectionParameters =
-                exoPlayer.trackSelectionParameters.buildUpon()
-                  .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
-                  .build()
-            } else {
-              availableQualities.find { it.label == label }?.let { q ->
-                exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters.buildUpon()
-                  .setOverrideForType(TrackSelectionOverride(q.group.mediaTrackGroup, q.trackIndex))
-                  .build()
-              }
-            }; showSettingsSideMenu = false
-          },
-          speeds = speeds,
-          currentSpeed = playbackSpeed,
-          onSpeedSelected = { exoPlayer.setPlaybackSpeed(it); showSettingsSideMenu = false },
-          volumeGestureEnabled = volumeGestureEnabled,
-          onVolumeGestureToggle = { scope.launch { preferencesManager.setVolumeGesture(it) } },
-          brightnessGestureEnabled = brightnessGestureEnabled,
-          onBrightnessGestureToggle = { scope.launch { preferencesManager.setBrightnessGesture(it) } },
-          autoSkipEnabled = autoSkipEnabled,
-          onAutoSkipToggle = { scope.launch { preferencesManager.setAutoSkip(it) } },
-          autoNextEnabled = autoNextEnabled,
-          onAutoNextToggle = onAutoNextToggle,
-          doubleTapSkipDuration = doubleTapSkipDuration,
-          onDoubleTapSkipDurationChange = { scope.launch { preferencesManager.setDoubleTapSkip(it) } },
-          longPressSpeed = longPressSpeedValue,
-          onLongPressSpeedChange = { scope.launch { preferencesManager.setLongPressSpeed(it) } },
-          syncMode = syncMode,
-          onSyncModeChange = onSyncModeChange,
-          sleepTimerMinutes = sleepTimerMinutes,
-          onSleepTimerChange = onSleepTimerChange,
-          pauseAfterCurrentEpisode = pauseAfterCurrentEpisode,
-          onPauseAfterCurrentEpisodeChange = onPauseAfterCurrentEpisodeChange,
-          sleepTimerRemainingSeconds = sleepTimerRemainingSeconds,
-          onAiSummary = {
-            onAiSummary(exoPlayer.currentPosition)
-            showSettingsSideMenu = false
-          }
-        )
-      }
+        state = settingsState,
+        actions = settingsActions
+      )
     }
-    if (showSettingsBottomSheet) {
-      ModalBottomSheet(
-        onDismissRequest = {
-          showSettingsBottomSheet = false; settingsSubMenu = null
-        },
-        sheetState = rememberModalBottomSheetState(),
-        containerColor = DarkSurface,
-        contentColor = Color.White,
-        dragHandle = null
-      ) {
-        SettingsBottomSheetContent(
-          settingsSubMenu = settingsSubMenu,
-          onSubMenuChange = { settingsSubMenu = it },
-          servers = servers,
-          currentServer = currentServer,
-          onServerSelected = onServerSelected,
-          availableQualities = availableQualities.map { it.label },
-          selectedQualityLabel = selectedQualityLabel,
-          onQualitySelected = { label ->
-            if (label == "Auto") {
-              exoPlayer.trackSelectionParameters =
-                exoPlayer.trackSelectionParameters.buildUpon()
-                  .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
-                  .build()
-            } else {
-              availableQualities.find { it.label == label }?.let { q ->
-                exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters.buildUpon()
-                  .setOverrideForType(TrackSelectionOverride(q.group.mediaTrackGroup, q.trackIndex))
-                  .build()
-              }
-            }
-          },
-          speeds = speeds,
-          playbackSpeed = playbackSpeed,
-          onSpeedSelected = { exoPlayer.setPlaybackSpeed(it) },
-          volumeGestureEnabled = volumeGestureEnabled,
-          onVolumeGestureToggle = { scope.launch { preferencesManager.setVolumeGesture(it) } },
-          brightnessGestureEnabled = brightnessGestureEnabled,
-          onBrightnessGestureToggle = { scope.launch { preferencesManager.setBrightnessGesture(it) } },
-          autoSkipEnabled = autoSkipEnabled,
-          onAutoSkipToggle = { scope.launch { preferencesManager.setAutoSkip(it) } },
-          autoNextEnabled = autoNextEnabled,
-          onAutoNextToggle = onAutoNextToggle,
-          doubleTapSkipDuration = doubleTapSkipDuration,
-          onDoubleTapSkipDurationChange = { scope.launch { preferencesManager.setDoubleTapSkip(it) } },
-          longPressSpeed = longPressSpeedValue,
-          onLongPressSpeedChange = { scope.launch { preferencesManager.setLongPressSpeed(it) } },
-          syncMode = syncMode,
-          onSyncModeChange = onSyncModeChange,
-          sleepTimerMinutes = sleepTimerMinutes,
-          onSleepTimerChange = onSleepTimerChange,
-          pauseAfterCurrentEpisode = pauseAfterCurrentEpisode,
-          onPauseAfterCurrentEpisodeChange = onPauseAfterCurrentEpisodeChange,
-          sleepTimerRemainingSeconds = sleepTimerRemainingSeconds,
-          onAiSummary = {
-            onAiSummary(exoPlayer.currentPosition)
-            showSettingsBottomSheet = false; settingsSubMenu = null
-          },
-          onDismiss = { showSettingsBottomSheet = false; settingsSubMenu = null }
-        )
-      }
-    }
+    PlayerSettingsBottomSheet(
+      visible = showSettingsBottomSheet,
+      state = settingsState,
+      actions = settingsActions,
+      settingsSubMenu = settingsSubMenu,
+      onSubMenuChange = { settingsSubMenu = it }
+    )
   }
 }
 
