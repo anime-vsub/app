@@ -152,6 +152,8 @@ object AppOpenAdManager {
    * per process; silently skipped when offline or ads are disabled.
    */
   private fun checkNetworkAndMaybeShowAdBlockDialog() {
+    // Debug builds are used for development; the blocker hint is noise there.
+    if (BuildConfig.DEBUG) return
     if (!adsEnabled || adBlockDialogShown || adBlockCheckInProgress) return
     adBlockCheckInProgress = true
     Thread {

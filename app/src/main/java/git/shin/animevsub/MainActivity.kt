@@ -320,9 +320,11 @@ class MainActivity : ComponentActivity() {
           }
         }
 
-        updateManager.checkForUpdate().onSuccess { info ->
-          if (info.isNewer) {
-            updateInfo.value = info
+        if (!BuildConfig.DEBUG) {
+          updateManager.checkForUpdate().onSuccess { info ->
+            if (info.isNewer) {
+              updateInfo.value = info
+            }
           }
         }
       }

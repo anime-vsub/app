@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import git.shin.animevsub.BuildConfig
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -56,7 +57,10 @@ class PreferencesManager(private val context: Context) {
     const val DEFAULT_CLAUDE_ENDPOINT = ""
     const val DEFAULT_GEMINI_API_KEY = ""
     const val DEFAULT_GEMINI_MODEL = "gemini-1.5-flash"
-    const val DEFAULT_FLAG_SECURE = true
+
+    // Screenshot/UI-automation tooling needs the player surface readable on
+    // debug builds, while release keeps the secure window by default.
+    val DEFAULT_FLAG_SECURE: Boolean get() = !BuildConfig.DEBUG
     const val DEFAULT_PREFERRED_SERVER = ""
     const val DEFAULT_MIN_BUFFER_MS = 50_000
     const val DEFAULT_MAX_BUFFER_MS = 120_000
