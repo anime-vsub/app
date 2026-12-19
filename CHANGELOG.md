@@ -1,3 +1,9 @@
+## [2.22.1](https://github.com/anime-vsub/app/compare/v2.22.0...v2.22.1) (2026-12-19)
+
+### Bug Fixes
+
+* **playback:** add fallback paths for broken decryption ([6d8bb8e](https://github.com/anime-vsub/app/commit/6d8bb8e0982b2d6c9dfd8df19cd22b11c582182a))
+
 # [2.22.0](https://github.com/anime-vsub/app/compare/v2.21.0...v2.22.0) (2026-12-19)
 
 ### Bug Fixes
