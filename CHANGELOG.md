@@ -1,3 +1,13 @@
+# [2.23.0](https://github.com/anime-vsub/app/compare/v2.22.1...v2.23.0) (2026-12-26)
+
+### Bug Fixes
+
+* **lint:** opt in to unstable media3 API ([0efe456](https://github.com/anime-vsub/app/commit/0efe456b8a902dacca7ed5830516f75a6eda5ab6))
+
+### Features
+
+* **playback:** add hidden live capture playback pipeline ([b7348f2](https://github.com/anime-vsub/app/commit/b7348f2167bedf7a07d024e93011abf6c5d097ae))
+
 ## [2.22.1](https://github.com/anime-vsub/app/compare/v2.22.0...v2.22.1) (2026-12-19)
 
 ### Bug Fixes
