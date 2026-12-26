@@ -1714,6 +1714,7 @@ private fun PlaybackException.isCorruptStreamError(): Boolean = errorCode == Pla
  * so the entry function stays under ART's bytecode-verifier size limit.
  */
 @Composable
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 private fun rememberCaptureSession(playerData: git.shin.animevsub.data.model.PlayerData?): LiveMediaCapture? {
   val session = remember(playerData?.link, playerData?.type) {
     if (playerData?.type?.lowercase() == "capture") {

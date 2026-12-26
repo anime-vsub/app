@@ -942,6 +942,7 @@ class CloudflareManager @Inject constructor(
    * whose locally exposed HLS playlist streams the decrypted fMP4 chunks the
    * page itself appends to MSE.
    */
+  @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
   suspend fun startLiveCapture(
     playerUrl: String,
     baseUrl: String?
