@@ -20,8 +20,10 @@ import git.shin.animevsub.data.model.Trigger
 import git.shin.animevsub.data.model.VoteType
 import git.shin.animevsub.data.model.WatchProgress
 import git.shin.animevsub.data.remote.api_hidden.DegradedEdgeException
+import git.shin.animevsub.data.remote.api_hidden.ProfileBlockedException
 import git.shin.animevsub.data.repository.AnimeRepository
 import git.shin.animevsub.data.repository.PlaylistRepository
+import git.shin.animevsub.utils.CloudflareManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -206,7 +208,7 @@ class DetailViewModel @Inject constructor(
     private fun Throwable.isDegradedEdgeFailure(): Boolean {
       var current: Throwable? = this
       while (current != null) {
-        if (current is DegradedEdgeException) return true
+        if (current is DegradedEdgeException || current is ProfileBlockedException) return true
         current = current.cause
       }
       return false
@@ -685,7 +687,7 @@ class DetailViewModel @Inject constructor(
     savedStateHandle["chapterId"] = chapter.id
     isInitialPlayback = true
     autoPlaybackRetryKey = null
-    corruptStreamRetryKey = null
+    corruptStreamRetries.clear()
     triedServersChapter = null
     triedServerNames.clear()
 
@@ -725,7 +727,7 @@ class DetailViewModel @Inject constructor(
   private var lastUpdateJob: Job? = null
   private var isInitialPlayback = true
   private var autoPlaybackRetryKey: String? = null
-  private var corruptStreamRetryKey: String? = null
+  private val corruptStreamRetries = mutableMapOf<String, Int>()
   private var triedServersChapter: String? = null
   private val triedServerNames = mutableSetOf<String>()
   private var pendingChapterSeasonId: String? = null
@@ -1066,7 +1068,7 @@ class DetailViewModel @Inject constructor(
   fun selectServer(server: ServerInfo) {
     val chapter = _uiState.value.currentChapter ?: return
     autoPlaybackRetryKey = null
-    corruptStreamRetryKey = null
+    corruptStreamRetries.clear()
     _uiState.update {
       it.copy(
         currentServer = server,
@@ -1197,14 +1199,16 @@ class DetailViewModel @Inject constructor(
     val chapter = state.currentChapter ?: return
     val server = state.currentServer ?: return
     val retryKey = "${chapter.id}:${server.name}"
-    if (corruptStreamRetryKey == retryKey) {
+    val retries = corruptStreamRetries[retryKey] ?: 0
+    if (retries >= CloudflareManager.PROFILES.size) {
       handlePlaybackFailure("Source error")
       return
     }
-    corruptStreamRetryKey = retryKey
+    corruptStreamRetries[retryKey] = retries + 1
     viewModelScope.launch {
       withContext(Dispatchers.IO) {
         runCatching { repository.invalidatePlayerCache(server) }
+        runCatching { repository.rotatePlaybackProfile("corrupt decrypted stream") }
       }
       retryPlayer(resumeAtMs)
     }

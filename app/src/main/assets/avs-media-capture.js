@@ -1,0 +1,872 @@
+// Document-start capture hook for the provider player iframe.
+//
+// The provider page owns the protected pipeline: it fetches the playlist and
+// seg-keys, proves the session, unwraps the keys and feeds whatever it managed
+// to obtain into a <video> element, either directly (src / data: URL) or
+// through MSE SourceBuffers. This hook never tries to decrypt anything. It
+// records what the page itself hands to the media element and forwards those
+// bytes to Kotlin, so the app can keep working with the real pipeline output
+// even when the page fails to render.
+(function () {
+  if (window.__avsMediaCaptureInstalled) return;
+  window.__avsMediaCaptureInstalled = true;
+
+  var cap = {
+    totalBytes: 0,
+    sent: 0,
+    buffers: [],
+    mime: "",
+    timescales: {},
+    appends: [],
+    errors: [],
+    events: [],
+    net: [],
+    netLogged: 0,
+    elements: [],
+    msConstructed: 0,
+    sourceOpen: 0,
+    lastElementReport: ""
+  };
+  window.__avsMediaCapture = cap;
+
+  function hex(u8, count) {
+    var out = "";
+    var n = Math.min(count || 16, u8.length);
+    for (var i = 0; i < n; i++) {
+      var h = u8[i].toString(16);
+      out += h.length < 2 ? "0" + h : h;
+    }
+    return out;
+  }
+
+  function safeUrl(u) {
+    var s = String(u || "");
+    if (!s) return "";
+    if (s.indexOf("data:") === 0) {
+      var comma = s.indexOf(",");
+      return s.slice(0, comma + 1) + "len=" + s.length;
+    }
+    if (s.indexOf("blob:") === 0) return "blob:";
+    try {
+      var parsed = new URL(s, location.href);
+      var path = parsed.pathname || "";
+      path = path.replace(/\/seg-key\/[^/]+/g, "/seg-key/<id>");
+      path = path.replace(/\/hls\/[0-9a-fA-F]{16,}\.ts/g, "/hls/<id>.ts");
+      path = path.replace(/\/chunks\/[^/]+/g, "/chunks/<id>");
+      if (/(^|\.)googleusercontent\.com$/i.test(parsed.hostname || "")) {
+        path = "/<id>";
+      }
+      return (parsed.protocol + "//" + parsed.host + path).slice(0, 200);
+    } catch (e) {
+      return s.split("?")[0].slice(0, 160);
+    }
+  }
+
+  function fourcc(u8, off) {
+    if (off + 4 > u8.length) return "";
+    return String.fromCharCode(u8[off], u8[off + 1], u8[off + 2], u8[off + 3]);
+  }
+
+  function u32(u8, off) {
+    return ((u8[off] << 24) >>> 0) + (u8[off + 1] << 16) +
+      (u8[off + 2] << 8) + u8[off + 3];
+  }
+
+  function u64(u8, off) {
+    return u32(u8, off) * 4294967296 + u32(u8, off + 4);
+  }
+
+  function readBoxes(u8, start, end) {
+    var boxes = [];
+    var off = start;
+    while (off + 8 <= end) {
+      var size = u32(u8, off);
+      var type = fourcc(u8, off + 4);
+      var header = 8;
+      if (size === 1 && off + 16 <= end) {
+        var hi = u32(u8, off + 8);
+        var lo = u32(u8, off + 12);
+        size = hi * 4294967296 + lo;
+        header = 16;
+      } else if (size === 0) {
+        size = end - off;
+      }
+      if (size < header || off + size > end) break;
+      boxes.push({ type: type, start: off + header, end: off + size });
+      off += size;
+    }
+    return boxes;
+  }
+
+  function readTrackTimescales(u8, start, end) {
+    var moov = readBoxes(u8, start, end).filter(function (b) { return b.type === "moov"; })[0];
+    if (!moov) return;
+    var tracks = readBoxes(u8, moov.start, moov.end).filter(function (b) { return b.type === "trak"; });
+    for (var i = 0; i < tracks.length; i++) {
+      var track = tracks[i];
+      var trackId = 0;
+      var timescale = 0;
+      var children = readBoxes(u8, track.start, track.end);
+      for (var j = 0; j < children.length; j++) {
+        var box = children[j];
+        if (box.type === "tkhd" && box.end - box.start >= 24) {
+          var tv = u8[box.start];
+          var idOff = box.start + (tv === 1 ? 20 : 12);
+          if (idOff + 4 <= box.end) trackId = u32(u8, idOff);
+        } else if (box.type === "mdia") {
+          var mdiaChildren = readBoxes(u8, box.start, box.end);
+          for (var k = 0; k < mdiaChildren.length; k++) {
+            var mdhd = mdiaChildren[k];
+            if (mdhd.type === "mdhd" && mdhd.end - mdhd.start >= 20) {
+              var mv = u8[mdhd.start];
+              var tsOff = mdhd.start + (mv === 1 ? 20 : 12);
+              if (tsOff + 4 <= mdhd.end) timescale = u32(u8, tsOff);
+            }
+          }
+        }
+      }
+      if (trackId > 0 && timescale > 0) {
+        cap.timescales[trackId] = timescale;
+      }
+    }
+  }
+
+  function readFragmentStart(u8, start, end) {
+    var moof = readBoxes(u8, start, end).filter(function (b) { return b.type === "moof"; })[0];
+    if (!moof) return null;
+    var trafs = readBoxes(u8, moof.start, moof.end).filter(function (b) { return b.type === "traf"; });
+    var best = null;
+    for (var i = 0; i < trafs.length; i++) {
+      var trackId = 0;
+      var base = null;
+      var trafChildren = readBoxes(u8, trafs[i].start, trafs[i].end);
+      for (var j = 0; j < trafChildren.length; j++) {
+        var box = trafChildren[j];
+        if (box.type === "tfhd" && box.end - box.start >= 8) {
+          trackId = u32(u8, box.start + 4);
+        } else if (box.type === "tfdt" && box.end - box.start >= 8) {
+          var version = u8[box.start];
+          if (version === 1 && box.end - box.start >= 12) {
+            base = u64(u8, box.start + 4);
+          } else {
+            base = u32(u8, box.start + 4);
+          }
+        }
+      }
+      if (base !== null) {
+        var scale = cap.timescales[trackId] || 90000;
+        if (scale > 0) {
+          var seconds = base / scale;
+          if (best === null || seconds < best) best = seconds;
+        }
+      }
+    }
+    return best;
+  }
+
+  function inspect(u8, mime) {
+    var meta = { kind: "other", startSec: null };
+    var m = String(mime || "").toLowerCase();
+    if (m.indexOf("audio/mpeg") >= 0 || m.indexOf("audio/mp3") >= 0 ||
+      (u8.length >= 3 && u8[0] === 0x49 && u8[1] === 0x44 && u8[2] === 0x33) ||
+      (u8.length >= 2 && u8[0] === 0xff && (u8[1] & 0xe0) === 0xe0)
+    ) {
+      meta.kind = "media";
+      return meta;
+    }
+    if (u8.length > 0 && u8[0] === 0x47) {
+      meta.kind = "ts";
+      return meta;
+    }
+    if (u8.length < 8) return meta;
+    var boxes = readBoxes(u8, 0, u8.length);
+    var types = boxes.map(function (b) { return b.type; });
+    if (types.indexOf("moov") >= 0) {
+      meta.kind = "init";
+      try {
+        readTrackTimescales(u8, 0, u8.length);
+      } catch (e) {
+        cap.errors.push("initParse:" + String(e));
+      }
+      return meta;
+    }
+    if (types.indexOf("moof") >= 0) {
+      meta.kind = "media";
+      try {
+        var startSec = readFragmentStart(u8, 0, u8.length);
+        if (startSec !== null && isFinite(startSec)) meta.startSec = startSec;
+      } catch (e) {
+        cap.errors.push("moofParse:" + String(e));
+      }
+      return meta;
+    }
+    if (types.indexOf("ftyp") >= 0 && types.indexOf("styp") < 0) {
+      meta.kind = "init";
+      return meta;
+    }
+    if (types.indexOf("styp") >= 0 || types.indexOf("mdat") >= 0) {
+      meta.kind = "media";
+      return meta;
+    }
+    return meta;
+  }
+
+  function sender() {
+    try {
+      if (window.avsCapture && typeof window.avsCapture.postMessage === "function") {
+        return window.avsCapture;
+      }
+      if (typeof avsCapture !== "undefined" && avsCapture &&
+        typeof avsCapture.postMessage === "function") {
+        return avsCapture;
+      }
+    } catch (e) {
+      // Ignore lookup failures.
+    }
+    return null;
+  }
+
+  function sendChunk(meta, u8) {
+    var target = sender();
+    if (!target) return false;
+    try {
+      var head = JSON.stringify(meta);
+      var headLen = head.length;
+      var out = new Uint8Array(4 + headLen + u8.length);
+      out[0] = headLen & 255;
+      out[1] = (headLen >> 8) & 255;
+      out[2] = (headLen >> 16) & 255;
+      out[3] = (headLen >> 24) & 255;
+      for (var i = 0; i < headLen; i++) {
+        out[4 + i] = head.charCodeAt(i) & 127;
+      }
+      out.set(u8, 4 + headLen);
+      target.postMessage(out.buffer);
+      cap.sent++;
+      return true;
+    } catch (e) {
+      cap.errors.push("send:" + String(e));
+      return false;
+    }
+  }
+
+  function sendReport(kind, payload) {
+    var target = sender();
+    if (!target) return false;
+    try {
+      target.postMessage(JSON.stringify({ kind: kind, report: payload }));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  /**
+   * The provider fetches the whole media playlist as XHR text before it
+   * appends anything to MSE. Its EXTINF list is the authoritative segment
+   * timeline (segments have variable durations), so parse and forward it to
+   * Kotlin to build an exact full-length playlist for ExoPlayer.
+   */
+  function handlePlaylistText(url, text) {
+    try {
+      if (typeof text !== "string" || text.indexOf("#EXTM3U") < 0) return;
+      var lines = text.split(/\r?\n/);
+      var durations = [];
+      var total = 0;
+      for (var i = 0; i < lines.length; i++) {
+        var line = lines[i];
+        if (line.indexOf("#EXTINF:") !== 0) continue;
+        var d = parseFloat(line.slice(8));
+        if (!isFinite(d) || d <= 0) continue;
+        d = Math.round(d * 1000) / 1000;
+        durations.push(d);
+        total += d;
+      }
+      if (durations.length < 2) return;
+      total = Math.round(total * 1000) / 1000;
+      if (cap.timelineCount === durations.length && cap.timelineTotal === total) return;
+      cap.timelineCount = durations.length;
+      cap.timelineTotal = total;
+      cap.timeline = durations;
+      publish("playlist", "segments=" + durations.length + " total=" + total);
+      sendReport("timeline", { count: durations.length, total: total, durations: durations });
+    } catch (e) {
+      cap.errors.push("playlist:" + String(e));
+    }
+  }
+
+  function publish(label, detail) {
+    try {
+      cap.events.push({ t: Math.round(performance.now()), label: label, detail: detail || "" });
+      if (cap.events.length > 160) cap.events.shift();
+      if (window.console && console.log) {
+        console.log(
+          "AVS_MSE " + label +
+          (detail ? " " + detail : "") +
+          " total=" + cap.totalBytes +
+          " appends=" + cap.appends.length
+        );
+      }
+    } catch (e) {
+      // Never break the page.
+    }
+  }
+
+  function recordNet(detail) {
+    try {
+      cap.net.push(detail);
+      if (cap.net.length > 120) cap.net.shift();
+      if (detail.indexOf("googleusercontent.com") >= 0) {
+        if ((cap.gucPub = (cap.gucPub || 0) + 1) > 3 && cap.gucPub % 40 !== 0) return;
+      }
+      if (cap.netLogged < 80) {
+        cap.netLogged++;
+        publish("net", detail);
+      }
+    } catch (e) {
+      // Never break the page.
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Media element registry: record every <video>/<audio> the page creates,
+  // every src/load/play/seek call and every media error, so Kotlin sees the
+  // exact state the provider page reached even when playback fails.
+  // ------------------------------------------------------------------
+  function elementReport(el, why) {
+    if (!el) return null;
+    var entry = el.__avsElement;
+    if (!entry) return null;
+    entry.why = why;
+    entry.ready = el.readyState;
+    entry.net = el.networkState;
+    entry.paused = !!el.paused;
+    entry.time = Math.round((el.currentTime || 0) * 1000) / 1000;
+    entry.dur = isFinite(el.duration) ? Math.round(el.duration * 1000) / 1000 : -1;
+    entry.wh = (el.videoWidth || 0) + "x" + (el.videoHeight || 0);
+    entry.src = safeUrl(el.currentSrc || el.src || "");
+    entry.err = el.error ? (el.error.code + ":" + String(el.error.message || "").slice(0, 120)) : "";
+    try {
+      var b = el.buffered;
+      entry.buf = b && b.length ? [Math.round(b.start(0) * 100) / 100, Math.round(b.end(b.length - 1) * 100) / 100] : [];
+    } catch (e) {
+      entry.buf = [];
+    }
+    return entry;
+  }
+
+  function reportElement(el, why) {
+    try {
+      var entry = elementReport(el, why);
+      if (!entry) return;
+      var text = JSON.stringify({ kind: "element", element: entry });
+      if (text === cap.lastElementReport) return;
+      cap.lastElementReport = text;
+      publish("element:" + why, JSON.stringify(entry).slice(0, 600));
+      sendReport("element", entry);
+    } catch (e) {
+      // Never break the page.
+    }
+  }
+
+  function registerElement(el, tag) {
+    if (!el || el.__avsElement) return el && el.__avsElement;
+    var entry = {
+      tag: tag,
+      id: cap.elements.length,
+      created: Date.now(),
+      srcs: [],
+      loads: 0,
+      plays: 0,
+      seeks: 0,
+      why: "created"
+    };
+    try {
+      Object.defineProperty(el, "__avsElement", { value: entry, configurable: true });
+    } catch (e) {
+      return null;
+    }
+    cap.elements.push(entry);
+    var events = [
+      "loadedmetadata", "loadeddata", "canplay", "canplaythrough", "playing",
+      "play", "pause", "waiting", "stalled", "suspend", "ended", "error",
+      "durationchange", "progress", "seeking", "seeked", "emptied", "abort",
+      "ratechange", "volumechange"
+    ];
+    for (var i = 0; i < events.length; i++) {
+      (function (name) {
+        try {
+          el.addEventListener(name, function () {
+            if (name === "progress") {
+              if ((entry.progress = (entry.progress || 0) + 1) % 12 !== 0) return;
+            }
+            if (name === "canplay" || name === "loadeddata") {
+              // The hidden capture WebView never receives a tap, so start the
+              // element itself once it has data. Muted autoplay needs no
+              // user gesture and keeps the page's own pipeline running.
+              try {
+                if (el.paused && !el.ended) {
+                  el.muted = true;
+                  var pr = el.play();
+                  if (pr && pr.catch) pr.catch(function () {});
+                }
+              } catch (e) {}
+            }
+            reportElement(el, name);
+          });
+        } catch (e) {
+          // Ignore.
+        }
+      })(events[i]);
+    }
+    reportElement(el, "created");
+    return entry;
+  }
+
+  function noteSrc(el, value, via) {
+    try {
+      var entry = el && el.__avsElement;
+      if (!entry) return;
+      var text = String(value || "");
+      entry.srcs.push({ via: via, url: safeUrl(text), len: text.length });
+      if (entry.srcs.length > 8) entry.srcs.shift();
+      publish("element:src", via + " " + safeUrl(text) + " len=" + text.length);
+      reportElement(el, "src");
+    } catch (e) {
+      // Ignore.
+    }
+  }
+
+  function hookElementPrototype() {
+    var proto = window.HTMLMediaElement && window.HTMLMediaElement.prototype;
+    if (!proto) {
+      cap.errors.push("no HTMLMediaElement");
+      return;
+    }
+    var desc = Object.getOwnPropertyDescriptor(proto, "src");
+    if (desc && desc.set && desc.get) {
+      try {
+        Object.defineProperty(proto, "src", {
+          configurable: true,
+          enumerable: desc.enumerable,
+          get: function () {
+            return desc.get.call(this);
+          },
+          set: function (value) {
+            noteSrc(this, value, "src");
+            return desc.set.call(this, value);
+          }
+        });
+      } catch (e) {
+        cap.errors.push("srcHook " + String(e));
+      }
+    }
+    var origSetAttribute = window.Element && Element.prototype.setAttribute;
+    if (origSetAttribute) {
+      try {
+        Element.prototype.setAttribute = function (name, value) {
+          try {
+            if (String(name || "").toLowerCase() === "src" && this instanceof HTMLMediaElement) {
+              noteSrc(this, value, "setAttribute");
+            }
+          } catch (e) {}
+          return origSetAttribute.apply(this, arguments);
+        };
+      } catch (e) {
+        cap.errors.push("setAttrHook " + String(e));
+      }
+    }
+    var origLoad = proto.load;
+    if (typeof origLoad === "function") {
+      proto.load = function () {
+        try {
+          if (this.__avsElement) {
+            this.__avsElement.loads++;
+            publish("element:load", "n=" + this.__avsElement.loads);
+            reportElement(this, "load");
+          }
+        } catch (e) {}
+        return origLoad.apply(this, arguments);
+      };
+    }
+    var origPlay = proto.play;
+    if (typeof origPlay === "function") {
+      proto.play = function () {
+        try {
+          if (this.__avsElement) {
+            this.__avsElement.plays++;
+            reportElement(this, "play");
+          }
+        } catch (e) {}
+        return origPlay.apply(this, arguments);
+      };
+    }
+    var timeDesc = Object.getOwnPropertyDescriptor(proto, "currentTime");
+    if (timeDesc && timeDesc.set && timeDesc.get) {
+      try {
+        Object.defineProperty(proto, "currentTime", {
+          configurable: true,
+          enumerable: timeDesc.enumerable,
+          get: function () {
+            return timeDesc.get.call(this);
+          },
+          set: function (value) {
+            try {
+              if (this.__avsElement) {
+                this.__avsElement.seeks++;
+                this.__avsElement.seekTo = Math.round(Number(value) * 1000) / 1000;
+                reportElement(this, "seek");
+              }
+            } catch (e) {}
+            return timeDesc.set.call(this, value);
+          }
+        });
+      } catch (e) {
+        cap.errors.push("timeHook " + String(e));
+      }
+    }
+    // captureStream tells Kotlin whether element-level frame capture is even
+    // possible in this WebView build.
+    try {
+      cap.captureStream = typeof proto.captureStream === "function" ||
+        typeof proto.mozCaptureStream === "function";
+    } catch (e) {
+      cap.captureStream = false;
+    }
+  }
+
+  try {
+    hookElementPrototype();
+  } catch (e) {
+    cap.errors.push("elemProto " + String(e));
+  }
+
+  try {
+    var origCreate = document.createElement.bind(document);
+    document.createElement = function (tag) {
+      var el = origCreate.apply(document, arguments);
+      try {
+        var name = String(tag || "").toLowerCase();
+        if (name === "video" || name === "audio") registerElement(el, name);
+      } catch (e) {
+        // Ignore.
+      }
+      return el;
+    };
+  } catch (e) {
+    cap.errors.push("createElement " + String(e));
+  }
+
+  try {
+    document.addEventListener("DOMContentLoaded", function () {
+      var list = document.querySelectorAll("video,audio");
+      for (var i = 0; i < list.length; i++) {
+        registerElement(list[i], list[i].tagName.toLowerCase());
+      }
+      publish("dom", safeUrl(location.href));
+      publish("captureStream", String(cap.captureStream));
+      sendReport("dom", { url: safeUrl(location.href), media: list.length, captureStream: !!cap.captureStream });
+    });
+  } catch (e) {
+    // Ignore.
+  }
+
+  // ------------------------------------------------------------------
+  // MSE capture: every byte the page appends to a SourceBuffer, classified
+  // per buffer MIME so Kotlin can rebuild the same track layout.
+  // ------------------------------------------------------------------
+  try {
+    var MS = window.MediaSource;
+    if (MS && MS.prototype && MS.prototype.addSourceBuffer) {
+      var origAddSourceBuffer = MS.prototype.addSourceBuffer;
+      var wrappedAddSourceBuffer = function (mime) {
+        var sb;
+        try {
+          sb = origAddSourceBuffer.apply(this, arguments);
+        } catch (err) {
+          cap.errors.push("addSourceBufferErr:" + String(err));
+          publish("addSourceBufferErr", String(err).slice(0, 140));
+          throw err;
+        }
+        try {
+          sb.__avsMime = String(mime || "");
+          sb.__avsIndex = cap.buffers.length;
+          sb.__avsAppends = 0;
+          cap.buffers.push(sb.__avsMime);
+          cap.mime = sb.__avsMime;
+          publish("addSourceBuffer", "i=" + sb.__avsIndex + " " + sb.__avsMime);
+          sb.addEventListener("updateend", function () {
+            if (sb.__avsAppends <= 3) publish("updateend", sb.__avsMime);
+          });
+          sb.addEventListener("error", function (ev) {
+            var detail = String(ev && ev.message || "error").slice(0, 140);
+            cap.errors.push("sbError:" + detail);
+            publish("sbError", detail);
+          });
+        } catch (e) {
+          // Ignore metadata failures.
+        }
+        return sb;
+      };
+      try {
+        Object.defineProperty(MS.prototype, "addSourceBuffer", {
+          configurable: true,
+          writable: true,
+          value: wrappedAddSourceBuffer
+        });
+      } catch (defErr) {
+        MS.prototype.addSourceBuffer = wrappedAddSourceBuffer;
+      }
+      if (MS.prototype.addSourceBuffer !== wrappedAddSourceBuffer) {
+        cap.errors.push("MediaSource hook failed");
+      }
+      try {
+        window.MediaSource = new Proxy(MS, {
+          construct: function (target, args, newTarget) {
+            cap.msConstructed++;
+            var ms = Reflect.construct(target, args, newTarget);
+            try {
+              ms.addEventListener("sourceopen", function () {
+                cap.sourceOpen++;
+                publish("sourceopen", "rs=" + ms.readyState + " dur=" + ms.duration);
+                sendReport("sourceopen", { ready: ms.readyState, duration: ms.duration });
+              });
+              ms.addEventListener("sourceended", function () {
+                publish("sourceended", "rs=" + ms.readyState);
+              });
+              ms.addEventListener("sourceclose", function () {
+                publish("sourceclose", "rs=" + ms.readyState);
+              });
+            } catch (listenErr) {
+              cap.errors.push("msListen:" + String(listenErr));
+            }
+            publish("newMediaSource", "n=" + cap.msConstructed);
+            return ms;
+          }
+        });
+      } catch (msErr) {
+        cap.errors.push("MediaSource ctor " + String(msErr));
+      }
+    }
+  } catch (e) {
+    cap.errors.push("MediaSource " + String(e));
+  }
+
+  try {
+    var SB = window.SourceBuffer;
+    if (SB && SB.prototype && SB.prototype.appendBuffer) {
+      var origAppend = SB.prototype.appendBuffer;
+      var wrappedAppend = function (data) {
+        var result;
+        try {
+          result = origAppend.apply(this, arguments);
+        } catch (appendErr) {
+          cap.errors.push("appendErr:" + String(appendErr));
+          publish("appendErr", String(appendErr).slice(0, 140));
+          throw appendErr;
+        }
+        try {
+          var u8;
+          if (data instanceof ArrayBuffer) {
+            u8 = new Uint8Array(data);
+          } else if (data && data.buffer) {
+            u8 = new Uint8Array(data.buffer, data.byteOffset || 0, data.byteLength || data.length);
+          }
+          if (!u8) return result;
+          var curMime = this.__avsMime || cap.mime || "";
+          var info = inspect(u8, curMime);
+          var track = typeof this.__avsIndex === "number" ? this.__avsIndex : 0;
+          this.__avsAppends = (this.__avsAppends || 0) + 1;
+          var rec = {
+            i: cap.appends.length,
+            track: track,
+            len: u8.length,
+            kind: info.kind,
+            startSec: info.startSec,
+            head: hex(u8, 24),
+            mime: curMime,
+            t: Math.round(performance.now())
+          };
+          cap.totalBytes += u8.length;
+          if (cap.appends.length < 160) cap.appends.push(rec);
+          var sent = false;
+          if (info.kind === "init" || info.kind === "media" || info.kind === "ts") {
+            sent = sendChunk({
+              kind: info.kind,
+              track: track,
+              startSec: info.startSec,
+              mime: curMime,
+              idx: rec.i
+            }, u8.slice());
+          }
+          if (cap.appends.length <= 8 || cap.appends.length % 20 === 0 || info.kind === "init") {
+            publish(
+              "append",
+              "i=" + rec.i + " track=" + track + " len=" + rec.len +
+              " kind=" + rec.kind +
+              " start=" + (rec.startSec === null ? "?" : Math.round(rec.startSec * 1000) / 1000) +
+              " sent=" + sent + " mime=" + curMime
+            );
+          }
+        } catch (e) {
+          cap.errors.push("appendHook:" + String(e));
+        }
+        return result;
+      };
+      try {
+        Object.defineProperty(SB.prototype, "appendBuffer", {
+          configurable: true,
+          writable: true,
+          value: wrappedAppend
+        });
+      } catch (defErr) {
+        SB.prototype.appendBuffer = wrappedAppend;
+      }
+      if (SB.prototype.appendBuffer !== wrappedAppend) {
+        cap.errors.push("SourceBuffer hook failed");
+      }
+    }
+  } catch (e) {
+    cap.errors.push("SourceBuffer " + String(e));
+  }
+
+  // ------------------------------------------------------------------
+  // Light network logging: shows what the page fetched without ever storing
+  // key material or fragment bodies.
+  // ------------------------------------------------------------------
+  try {
+    var OrigXHR = window.XMLHttpRequest;
+    if (OrigXHR && OrigXHR.prototype && OrigXHR.prototype.open) {
+      var origXhrOpen = OrigXHR.prototype.open;
+      var origXhrSend = OrigXHR.prototype.send;
+      OrigXHR.prototype.open = function (method, url) {
+        try {
+          this.__avsMethod = String(method || "GET").toUpperCase();
+          this.__avsUrl = String(url || "");
+        } catch (e) {}
+        return origXhrOpen.apply(this, arguments);
+      };
+      OrigXHR.prototype.send = function () {
+        var xhr = this;
+        try {
+          if (!xhr.__avsBound) {
+            xhr.__avsBound = true;
+            xhr.__avsStart = Math.round(performance.now());
+            xhr.addEventListener("loadend", function () {
+              try {
+                var body = null;
+                try { body = xhr.response; } catch (e) {}
+                var len = -1;
+                if (body && typeof body.byteLength === "number") len = body.byteLength;
+                else if (typeof body === "string") len = body.length;
+                recordNet(
+                  "xhr " + (xhr.__avsMethod || "GET") + " " + safeUrl(xhr.__avsUrl || "") +
+                  " st=" + (xhr.status || 0) + " rt=" + String(xhr.responseType || "") +
+                  (len >= 0 ? " len=" + len : "") +
+                  " ms=" + Math.max(0, Math.round(performance.now()) - xhr.__avsStart)
+                );
+                try {
+                  if (!xhr.responseType || xhr.responseType === "text") {
+                    var ptext = xhr.responseText;
+                    if (ptext && ptext.indexOf("#EXTM3U") >= 0) {
+                      handlePlaylistText(xhr.__avsUrl || "", ptext);
+                    }
+                  }
+                } catch (pe) {}
+              } catch (e) {}
+            });
+          }
+        } catch (e) {}
+        return origXhrSend.apply(this, arguments);
+      };
+    }
+  } catch (e) {
+    cap.errors.push("XHR " + String(e));
+  }
+
+  try {
+    var origFetch = window.fetch;
+    if (typeof origFetch === "function") {
+      window.fetch = function (input, init) {
+        var url = "";
+        var method = "GET";
+        try {
+          if (input && typeof input === "object" && typeof input.url === "string") {
+            url = input.url;
+            method = String(input.method || "GET").toUpperCase();
+          } else {
+            url = String(input || "");
+          }
+          if (init && init.method) method = String(init.method).toUpperCase();
+        } catch (e) {}
+        var started = Math.round(performance.now());
+        var result;
+        try {
+          result = origFetch.apply(this, arguments);
+        } catch (err) {
+          recordNet("fetch " + method + " " + safeUrl(url) + " throw=" + String(err).slice(0, 80));
+          throw err;
+        }
+        if (result && typeof result.then === "function") {
+          return result.then(function (resp) {
+            try {
+              recordNet(
+                "fetch " + method + " " + safeUrl(url) + " st=" + (resp ? resp.status : 0) +
+                " ok=" + !!(resp && resp.ok) +
+                " ms=" + Math.max(0, Math.round(performance.now()) - started)
+              );
+            } catch (e) {}
+            try {
+              if (resp && typeof resp.clone === "function" && String(url).indexOf(".m3u8") >= 0) {
+                resp.clone().text().then(function (ptext) {
+                  handlePlaylistText(url, ptext);
+                }, function () {});
+              }
+            } catch (pe) {}
+            return resp;
+          }, function (err) {
+            try {
+              recordNet("fetch " + method + " " + safeUrl(url) + " err=" +
+                String(err && err.message || err).slice(0, 100));
+            } catch (e) {}
+            throw err;
+          });
+        }
+        return result;
+      };
+    }
+  } catch (e) {
+    cap.errors.push("fetch " + String(e));
+  }
+
+  try {
+    var origCreateObjectURL = URL.createObjectURL;
+    URL.createObjectURL = function (obj) {
+      try {
+        var name = obj && obj.constructor && obj.constructor.name || typeof obj;
+        if (name === "MediaSource") publish("createObjectURL", "MediaSource");
+      } catch (e) {}
+      return origCreateObjectURL.apply(URL, arguments);
+    };
+  } catch (e) {
+    cap.errors.push("URL " + String(e));
+  }
+
+  try {
+    window.addEventListener("error", function (ev) {
+      try {
+        cap.errors.push("window:" + String(ev && ev.message));
+        publish("windowError", String(ev && ev.message).slice(0, 180));
+      } catch (e) {}
+    });
+    window.addEventListener("unhandledrejection", function (ev) {
+      try {
+        var reason = ev && ev.reason;
+        cap.errors.push("rejection:" + String(reason));
+        publish("rejection", String(reason && reason.message || reason).slice(0, 180));
+      } catch (e) {}
+    });
+  } catch (e) {
+    // Ignore.
+  }
+})();

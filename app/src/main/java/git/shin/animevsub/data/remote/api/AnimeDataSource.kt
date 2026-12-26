@@ -79,6 +79,12 @@ interface AnimeDataSource {
    */
   fun invalidatePlayerCache(server: ServerInfo) = Unit
 
+  /**
+   * Switch to the next browser profile after the edge rejected the
+   * current one (decoy keys or a corrupt decrypted stream).
+   */
+  suspend fun rotatePlaybackProfile(reason: String) = Unit
+
   val segmentUrlInterceptor: SegmentUrlInterceptor? get() = null
   val segmentDataInterceptor: SegmentDataInterceptor? get() = null
 

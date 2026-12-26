@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.pm.ActivityInfo
 import android.media.AudioManager
 import android.os.SystemClock
+import android.util.Log
 import android.view.KeyEvent
 import android.view.SurfaceView
 import androidx.compose.animation.AnimatedVisibility
@@ -34,6 +35,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -70,12 +72,14 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
@@ -122,6 +126,7 @@ import git.shin.animevsub.data.remote.TransformableDataSourceFactory
 import git.shin.animevsub.ui.theme.TextSecondary
 import git.shin.animevsub.ui.utils.rememberScreenState
 import git.shin.animevsub.ui.utils.tvFocusScale
+import git.shin.animevsub.utils.LiveMediaCapture
 import git.shin.animevsub.utils.StreamStallDetector
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -132,6 +137,18 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private const val PLAYBACK_START_TIMEOUT_MS = 15_000L
+
+/**
+ * A capture stream has to wait for the hidden WebView to load the provider
+ * player, fetch the playlist and deliver the first segment before ExoPlayer
+ * can report a duration. That takes longer than a direct stream, so the
+ * start timeout gets extra room for it.
+ */
+private const val CAPTURE_START_TIMEOUT_MS = 60_000L
+
+private fun playbackStartTimeoutMs(playerData: git.shin.animevsub.data.model.PlayerData?): Long =
+  if (playerData?.type?.lowercase() == "capture") CAPTURE_START_TIMEOUT_MS
+  else PLAYBACK_START_TIMEOUT_MS
 
 /** Buffering thresholds read once when the player is created. */
 private data class BufferConfig(
@@ -241,6 +258,8 @@ fun VideoPlayer(
   }
 
   val playerData = playerConfig?.playerData
+  val latestPlayerData = rememberUpdatedState(playerData)
+  val captureSession = rememberCaptureSession(playerData)
   val currentOnPlaybackFailed by rememberUpdatedState(onPlaybackFailed)
   val currentOnCorruptStream by rememberUpdatedState(onCorruptStream)
   val currentOnReload by rememberUpdatedState(onReload)
@@ -430,7 +449,7 @@ fun VideoPlayer(
               currentOnCorruptStream(maxOf(position, lastPlaybackPosition))
               return
             }
-            if (error.isExpiredStreamError()) {
+            if (error.isExpiredStreamError() && captureSession == null) {
               when (stallDetector.streamError(position, SystemClock.elapsedRealtime())) {
                 StreamStallDetector.Action.RELOAD -> {
                   reloadStream(position, manual = false)
@@ -632,6 +651,7 @@ fun VideoPlayer(
   }
 
   LaunchedEffect(exoPlayer) {
+    var lastCaptureLog = 0L
     while (true) {
       if (!isDragging) {
         val position = exoPlayer.currentPosition
@@ -644,6 +664,18 @@ fun VideoPlayer(
         }
 //        duration = exoPlayer.duration.coerceAtLeast(0L)
         bufferedPosition = exoPlayer.bufferedPosition
+        if (latestPlayerData.value?.type?.lowercase() == "capture") {
+          val now = SystemClock.uptimeMillis()
+          if (now - lastCaptureLog >= 5_000L) {
+            lastCaptureLog = now
+            Log.w(
+              "AvsCore",
+              "live player pos=${position / 1000.0} dur=${exoPlayer.duration / 1000.0} " +
+                "state=$playbackState buf=${exoPlayer.bufferedPosition / 1000.0} " +
+                "ready=${exoPlayer.playWhenReady}"
+            )
+          }
+        }
       }
       delay(500)
     }
@@ -659,7 +691,9 @@ fun VideoPlayer(
   // STATE_BUFFERING forever. Reload the player link and keep the position.
   LaunchedEffect(exoPlayer, playerConfig) {
     while (true) {
-      if (playerConfig != null) {
+      if (playerConfig != null &&
+        playerConfig.playerData?.type?.lowercase() != "capture"
+      ) {
         val position = exoPlayer.currentPosition
         val stalled = exoPlayer.playWhenReady &&
           exoPlayer.playbackState == Player.STATE_BUFFERING &&
@@ -730,26 +764,14 @@ fun VideoPlayer(
       return@LaunchedEffect
     }
 
-    val httpDataSourceFactory =
-      if (
-        playerConfig.segmentUrlInterceptor != null ||
-        playerConfig.segmentDataInterceptor != null ||
-        playerConfig.callFactory != null
-      ) {
-        TransformableDataSourceFactory(
-          server = playerConfig.server,
-          playerData = playerConfig.playerData,
-          urlInterceptor = playerConfig.segmentUrlInterceptor,
-          dataInterceptor = playerConfig.segmentDataInterceptor,
-          defaultRequestProperties = (playerData.headers ?: emptyMap()).toMutableMap(),
-          callFactory = playerConfig.callFactory
-        )
-      } else {
-        DefaultHttpDataSource.Factory().setDefaultRequestProperties(playerData.headers ?: emptyMap())
-      }
+    val captureSession = if (playerData.type.lowercase() == "capture") {
+      LiveMediaCapture.findFromUri(playerData.link)
+    } else {
+      null
+    }
 
     val dataSourceFactory: DataSource.Factory =
-      DefaultDataSource.Factory(context, httpDataSourceFactory)
+      buildPlayerDataSourceFactory(playerConfig, playerData, captureSession, context)
 
     val newUri = if (playerData.isContent && playerData.type.lowercase() == "hls") {
       val tempFile = File(context.cacheDir, "temp_playlist.m3u8")
@@ -768,9 +790,9 @@ fun VideoPlayer(
       pendingRestorePosition = resumeAt
       recoveryResumePosition = null
 
-      if (playerData.type.lowercase() == "hls") {
+      if (playerData.type.lowercase() == "hls" || captureSession != null) {
         exoPlayer.setMediaSource(
-          HlsMediaSource.Factory(dataSourceFactory).createMediaSource(MediaItem.fromUri(newUri))
+          buildHlsMediaSource(captureSession, dataSourceFactory, newUri)
         )
       } else {
         exoPlayer.setMediaItem(MediaItem.fromUri(newUri))
@@ -790,7 +812,7 @@ fun VideoPlayer(
 
     val watchedConfig = playerConfig
     val watchedEpisodeId = currentEpisode?.id
-    delay(PLAYBACK_START_TIMEOUT_MS)
+    delay(playbackStartTimeoutMs(playerData))
 
     if (
       playerConfig == watchedConfig &&
@@ -1358,6 +1380,29 @@ fun VideoPlayer(
           )
       )
     }
+    if (captureSession != null) {
+      val captureDensity = LocalDensity.current
+      key(captureSession.sessionId) {
+        Box(
+          modifier = Modifier
+            .size(1.dp)
+            .clipToBounds()
+        ) {
+          AndroidView(
+            factory = {
+              captureSession.detachView()
+              captureSession.view
+            },
+            modifier = Modifier
+              .requiredSize(
+                with(captureDensity) { 1280f.toDp() },
+                with(captureDensity) { 720f.toDp() }
+              )
+              .alpha(0f)
+          )
+        }
+      }
+    }
     if (playerData == null && !poster.isNullOrEmpty()) {
       AsyncImage(
         model = poster,
@@ -1660,6 +1705,77 @@ private val EXPIRED_STREAM_HTTP_CODES = setOf(401, 403, 404, 410)
  * reports this as a parser failure, never as an HTTP error.
  */
 private fun PlaybackException.isCorruptStreamError(): Boolean = errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED
+
+/**
+ * Remembers the live-capture session for a capture stream and keeps it
+ * attached while the player is composed. Kept out of the entry composable
+ * so the entry function stays under ART's bytecode-verifier size limit.
+ */
+@Composable
+private fun rememberCaptureSession(playerData: git.shin.animevsub.data.model.PlayerData?): LiveMediaCapture? {
+  val session = remember(playerData?.link, playerData?.type) {
+    if (playerData?.type?.lowercase() == "capture") {
+      LiveMediaCapture.findFromUri(playerData.link)
+    } else {
+      null
+    }
+  }
+  LaunchedEffect(session) {
+    session?.onViewAttached()
+  }
+  DisposableEffect(session) {
+    onDispose {
+      session?.release()
+    }
+  }
+  return session
+}
+
+/** Data source for the player: the capture session's local source or the
+ *  regular HTTP stack. Extracted to keep the entry composable small. */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+private fun buildPlayerDataSourceFactory(
+  playerConfig: PlayerConfig,
+  playerData: git.shin.animevsub.data.model.PlayerData,
+  captureSession: LiveMediaCapture?,
+  context: android.content.Context
+): DataSource.Factory {
+  if (captureSession != null) return captureSession.dataSourceFactory()
+  val httpDataSourceFactory =
+    if (
+      playerConfig.segmentUrlInterceptor != null ||
+      playerConfig.segmentDataInterceptor != null ||
+      playerConfig.callFactory != null
+    ) {
+      TransformableDataSourceFactory(
+        server = playerConfig.server,
+        playerData = playerConfig.playerData,
+        urlInterceptor = playerConfig.segmentUrlInterceptor,
+        dataInterceptor = playerConfig.segmentDataInterceptor,
+        defaultRequestProperties = (playerData.headers ?: emptyMap()).toMutableMap(),
+        callFactory = playerConfig.callFactory
+      )
+    } else {
+      DefaultHttpDataSource.Factory().setDefaultRequestProperties(playerData.headers ?: emptyMap())
+    }
+  return DefaultDataSource.Factory(context, httpDataSourceFactory)
+}
+
+/**
+ * Media source for an HLS stream, including the live-capture session's
+ * locally rebuilt playlist. Kept out of the composable so the entry
+ * function stays under ART's bytecode-verifier size limit.
+ */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+private fun buildHlsMediaSource(
+  captureSession: LiveMediaCapture?,
+  dataSourceFactory: DataSource.Factory,
+  uri: android.net.Uri
+): HlsMediaSource = if (captureSession != null) {
+  captureSession.hlsMediaSource(uri.toString())
+} else {
+  HlsMediaSource.Factory(dataSourceFactory).createMediaSource(MediaItem.fromUri(uri))
+}
 
 /**
  * True when the failure looks like an expired signed URL rather than a

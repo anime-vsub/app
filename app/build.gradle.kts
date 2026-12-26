@@ -301,6 +301,7 @@ dependencies {
 
   // Core
   implementation("androidx.core:core-ktx:1.15.0")
+  implementation("androidx.webkit:webkit:1.12.1")
 
   // Markdown
   implementation("com.github.jeziellago:compose-markdown:0.7.1")

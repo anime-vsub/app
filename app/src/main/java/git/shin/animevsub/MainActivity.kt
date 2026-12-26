@@ -419,6 +419,7 @@ class MainActivity : ComponentActivity() {
           bypassUrl?.let { url ->
             CloudflareBypassDialog(
               url = url,
+              userAgent = cloudflareManager.currentUserAgent(),
               onResult = {
                 MainScope().launch {
                   cloudflareManager.onBypassCompleted(url)

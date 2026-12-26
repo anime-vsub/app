@@ -251,6 +251,10 @@ class AnimeRepository @Inject constructor(
     runCatching { api.invalidatePlayerCache(server) }
   }
 
+  suspend fun rotatePlaybackProfile(reason: String) {
+    runCatching { api.rotatePlaybackProfile(reason) }
+  }
+
   // Skip Range
   suspend fun getSkipRange(
     animeId: String,

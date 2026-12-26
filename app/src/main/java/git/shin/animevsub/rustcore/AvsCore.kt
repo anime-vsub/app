@@ -755,6 +755,10 @@ internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
 
 
 
+
+
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -802,17 +806,21 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_avs_core_fn_func_looks_like_adblock_warning(`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
-    fun uniffi_avs_core_fn_func_make_seg_proof(`kw`: RustBuffer.ByValue,`segId`: RustBuffer.ByValue,`nonce`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    fun uniffi_avs_core_fn_func_make_seg_proof(`kw`: RustBuffer.ByValue,`segId`: RustBuffer.ByValue,`nonce`: RustBuffer.ByValue,`b3`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_avs_core_fn_func_parse_envelope(`token`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_avs_core_fn_func_playlist_key_slots(`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_avs_core_fn_func_seg_key_b3(`serverEpoch`: RustBuffer.ByValue,`loadMs`: Long,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_avs_core_fn_func_seg_key_id(`url`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_avs_core_fn_func_seg_key_proof(`kw`: RustBuffer.ByValue,`segId`: RustBuffer.ByValue,`nonce`: RustBuffer.ByValue,`serverEpoch`: RustBuffer.ByValue,`loadMs`: Long,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_avs_core_fn_func_seg_key_request_headers(`proof`: RustBuffer.ByValue,`env`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    fun uniffi_avs_core_fn_func_unwrap_seg_key(`kw`: RustBuffer.ByValue,`segId`: RustBuffer.ByValue,`nonceB64`: RustBuffer.ByValue,`resp`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    fun uniffi_avs_core_fn_func_unwrap_seg_key(`kw`: RustBuffer.ByValue,`segId`: RustBuffer.ByValue,`nonceB64`: RustBuffer.ByValue,`b3`: RustBuffer.ByValue,`resp`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun ffi_avs_core_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -964,7 +972,11 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_avs_core_checksum_func_playlist_key_slots(
     ): Short
+    fun uniffi_avs_core_checksum_func_seg_key_b3(
+    ): Short
     fun uniffi_avs_core_checksum_func_seg_key_id(
+    ): Short
+    fun uniffi_avs_core_checksum_func_seg_key_proof(
     ): Short
     fun uniffi_avs_core_checksum_func_seg_key_request_headers(
     ): Short
@@ -1035,7 +1047,7 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_avs_core_checksum_func_looks_like_adblock_warning() != 50624.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_avs_core_checksum_func_make_seg_proof() != 56788.toShort()) {
+    if (lib.uniffi_avs_core_checksum_func_make_seg_proof() != 55863.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_avs_core_checksum_func_parse_envelope() != 51908.toShort()) {
@@ -1044,13 +1056,19 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_avs_core_checksum_func_playlist_key_slots() != 50282.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_avs_core_checksum_func_seg_key_b3() != 50566.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_avs_core_checksum_func_seg_key_id() != 59838.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_avs_core_checksum_func_seg_key_proof() != 54975.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_avs_core_checksum_func_seg_key_request_headers() != 34066.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_avs_core_checksum_func_unwrap_seg_key() != 40030.toShort()) {
+    if (lib.uniffi_avs_core_checksum_func_unwrap_seg_key() != 14170.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
@@ -1120,6 +1138,29 @@ public object FfiConverterUInt: FfiConverter<UInt, Int> {
 
     override fun write(value: UInt, buf: ByteBuffer) {
         buf.putInt(value.toInt())
+    }
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterLong: FfiConverter<Long, Long> {
+    override fun lift(value: Long): Long {
+        return value
+    }
+
+    override fun read(buf: ByteBuffer): Long {
+        return buf.getLong()
+    }
+
+    override fun lower(value: Long): Long {
+        return value
+    }
+
+    override fun allocationSize(value: Long) = 8UL
+
+    override fun write(value: Long, buf: ByteBuffer) {
+        buf.putLong(value)
     }
 }
 
@@ -1338,6 +1379,8 @@ data class PlayerInfoRecord (
     var `token`: kotlin.String?, 
     var `avsSk`: kotlin.String?, 
     var `avsKw`: kotlin.String?, 
+    var `avsKwT`: kotlin.Long?, 
+    var `avsKwTLoadMs`: kotlin.Long?, 
     var `harden`: kotlin.Boolean, 
     var `hardenShadow`: kotlin.Boolean
 ) {
@@ -1356,6 +1399,8 @@ public object FfiConverterTypePlayerInfoRecord: FfiConverterRustBuffer<PlayerInf
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalLong.read(buf),
+            FfiConverterOptionalLong.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterBoolean.read(buf),
         )
@@ -1367,6 +1412,8 @@ public object FfiConverterTypePlayerInfoRecord: FfiConverterRustBuffer<PlayerInf
             FfiConverterOptionalString.allocationSize(value.`token`) +
             FfiConverterOptionalString.allocationSize(value.`avsSk`) +
             FfiConverterOptionalString.allocationSize(value.`avsKw`) +
+            FfiConverterOptionalLong.allocationSize(value.`avsKwT`) +
+            FfiConverterOptionalLong.allocationSize(value.`avsKwTLoadMs`) +
             FfiConverterBoolean.allocationSize(value.`harden`) +
             FfiConverterBoolean.allocationSize(value.`hardenShadow`)
     )
@@ -1377,6 +1424,8 @@ public object FfiConverterTypePlayerInfoRecord: FfiConverterRustBuffer<PlayerInf
             FfiConverterOptionalString.write(value.`token`, buf)
             FfiConverterOptionalString.write(value.`avsSk`, buf)
             FfiConverterOptionalString.write(value.`avsKw`, buf)
+            FfiConverterOptionalLong.write(value.`avsKwT`, buf)
+            FfiConverterOptionalLong.write(value.`avsKwTLoadMs`, buf)
             FfiConverterBoolean.write(value.`harden`, buf)
             FfiConverterBoolean.write(value.`hardenShadow`, buf)
     }
@@ -1452,6 +1501,46 @@ public object FfiConverterTypePvResult: FfiConverterRustBuffer<PvResult> {
 
 
 
+/**
+ * A ready-to-send seg-key proof: the `X-Seg-Proof` header value plus
+ * the two fields needed to unwrap the response.
+ */
+data class SegProofRecord (
+    var `proof`: kotlin.String, 
+    var `half1`: kotlin.String, 
+    var `b3`: kotlin.String
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSegProofRecord: FfiConverterRustBuffer<SegProofRecord> {
+    override fun read(buf: ByteBuffer): SegProofRecord {
+        return SegProofRecord(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SegProofRecord) = (
+            FfiConverterString.allocationSize(value.`proof`) +
+            FfiConverterString.allocationSize(value.`half1`) +
+            FfiConverterString.allocationSize(value.`b3`)
+    )
+
+    override fun write(value: SegProofRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`proof`, buf)
+            FfiConverterString.write(value.`half1`, buf)
+            FfiConverterString.write(value.`b3`, buf)
+    }
+}
+
+
+
 
 
 sealed class AvsException: kotlin.Exception() {
@@ -1507,6 +1596,38 @@ public object FfiConverterTypeAvsError : FfiConverterRustBuffer<AvsException> {
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
     }
 
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalLong: FfiConverterRustBuffer<kotlin.Long?> {
+    override fun read(buf: ByteBuffer): kotlin.Long? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterLong.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.Long?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterLong.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.Long?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterLong.write(value, buf)
+        }
+    }
 }
 
 
@@ -1823,11 +1944,11 @@ public object FfiConverterSequenceTypePlaylistKeySlotRecord: FfiConverterRustBuf
     }
     
 
-    @Throws(AvsException::class) fun `makeSegProof`(`kw`: kotlin.ByteArray, `segId`: kotlin.String, `nonce`: kotlin.ByteArray): kotlin.String {
+    @Throws(AvsException::class) fun `makeSegProof`(`kw`: kotlin.ByteArray, `segId`: kotlin.String, `nonce`: kotlin.ByteArray, `b3`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCallWithError(AvsException) { _status ->
     UniffiLib.INSTANCE.uniffi_avs_core_fn_func_make_seg_proof(
-        FfiConverterByteArray.lower(`kw`),FfiConverterString.lower(`segId`),FfiConverterByteArray.lower(`nonce`),_status)
+        FfiConverterByteArray.lower(`kw`),FfiConverterString.lower(`segId`),FfiConverterByteArray.lower(`nonce`),FfiConverterString.lower(`b3`),_status)
 }
     )
     }
@@ -1852,11 +1973,35 @@ public object FfiConverterSequenceTypePlaylistKeySlotRecord: FfiConverterRustBuf
     )
     }
     
+
+        /**
+         * The v2 `b3` time token: base36 of the server epoch plus the time
+         * elapsed since the page recorded `_avsKwT`. An empty string means the
+         * page carried no timestamp, so the caller falls back to v1 proofs.
+         */ fun `segKeyB3`(`serverEpoch`: kotlin.Long?, `loadMs`: kotlin.Long, `nowMs`: kotlin.Long): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_avs_core_fn_func_seg_key_b3(
+        FfiConverterOptionalLong.lower(`serverEpoch`),FfiConverterLong.lower(`loadMs`),FfiConverterLong.lower(`nowMs`),_status)
+}
+    )
+    }
+    
  fun `segKeyId`(`url`: kotlin.String): kotlin.String? {
             return FfiConverterOptionalString.lift(
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_avs_core_fn_func_seg_key_id(
         FfiConverterString.lower(`url`),_status)
+}
+    )
+    }
+    
+
+    @Throws(AvsException::class) fun `segKeyProof`(`kw`: kotlin.ByteArray, `segId`: kotlin.String, `nonce`: kotlin.ByteArray, `serverEpoch`: kotlin.Long?, `loadMs`: kotlin.Long, `nowMs`: kotlin.Long): SegProofRecord {
+            return FfiConverterTypeSegProofRecord.lift(
+    uniffiRustCallWithError(AvsException) { _status ->
+    UniffiLib.INSTANCE.uniffi_avs_core_fn_func_seg_key_proof(
+        FfiConverterByteArray.lower(`kw`),FfiConverterString.lower(`segId`),FfiConverterByteArray.lower(`nonce`),FfiConverterOptionalLong.lower(`serverEpoch`),FfiConverterLong.lower(`loadMs`),FfiConverterLong.lower(`nowMs`),_status)
 }
     )
     }
@@ -1871,11 +2016,11 @@ public object FfiConverterSequenceTypePlaylistKeySlotRecord: FfiConverterRustBuf
     )
     }
     
- fun `unwrapSegKey`(`kw`: kotlin.ByteArray, `segId`: kotlin.String, `nonceB64`: kotlin.String, `resp`: kotlin.ByteArray): kotlin.ByteArray? {
+ fun `unwrapSegKey`(`kw`: kotlin.ByteArray, `segId`: kotlin.String, `nonceB64`: kotlin.String, `b3`: kotlin.String, `resp`: kotlin.ByteArray): kotlin.ByteArray? {
             return FfiConverterOptionalByteArray.lift(
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_avs_core_fn_func_unwrap_seg_key(
-        FfiConverterByteArray.lower(`kw`),FfiConverterString.lower(`segId`),FfiConverterString.lower(`nonceB64`),FfiConverterByteArray.lower(`resp`),_status)
+        FfiConverterByteArray.lower(`kw`),FfiConverterString.lower(`segId`),FfiConverterString.lower(`nonceB64`),FfiConverterString.lower(`b3`),FfiConverterByteArray.lower(`resp`),_status)
 }
     )
     }

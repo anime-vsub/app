@@ -47,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import git.shin.animevsub.utils.CloudflareManager
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import git.shin.animevsub.R
@@ -60,6 +61,7 @@ import git.shin.animevsub.ui.theme.TextPrimary
 @Composable
 fun CloudflareBypassDialog(
   url: String,
+  userAgent: String,
   onResult: (String?) -> Unit,
   onUserAgent: (String) -> Unit,
   onDismiss: () -> Unit
@@ -222,6 +224,7 @@ fun CloudflareBypassDialog(
                 )
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
+                CloudflareManager.applyChromeUserAgent(ctx, settings, userAgent)
                 onUserAgent(settings.userAgentString)
 
                 webViewClient = object : WebViewClient() {
