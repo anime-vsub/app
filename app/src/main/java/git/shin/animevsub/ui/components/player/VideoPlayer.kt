@@ -146,9 +146,11 @@ private const val PLAYBACK_START_TIMEOUT_MS = 15_000L
  */
 private const val CAPTURE_START_TIMEOUT_MS = 60_000L
 
-private fun playbackStartTimeoutMs(playerData: git.shin.animevsub.data.model.PlayerData?): Long =
-  if (playerData?.type?.lowercase() == "capture") CAPTURE_START_TIMEOUT_MS
-  else PLAYBACK_START_TIMEOUT_MS
+private fun playbackStartTimeoutMs(playerData: git.shin.animevsub.data.model.PlayerData?): Long = if (playerData?.type?.lowercase() == "capture") {
+  CAPTURE_START_TIMEOUT_MS
+} else {
+  PLAYBACK_START_TIMEOUT_MS
+}
 
 /** Buffering thresholds read once when the player is created. */
 private data class BufferConfig(

@@ -81,8 +81,7 @@ class LiveMediaCapture private constructor(
     @Volatile
     private var currentSession: LiveMediaCapture? = null
 
-    fun find(sessionId: String?): LiveMediaCapture? =
-      sessionId?.takeIf { it.isNotBlank() }?.let { sessions[it] }
+    fun find(sessionId: String?): LiveMediaCapture? = sessionId?.takeIf { it.isNotBlank() }?.let { sessions[it] }
 
     fun findFromUri(uri: String?): LiveMediaCapture? {
       if (uri.isNullOrBlank()) return null
@@ -125,14 +124,13 @@ class LiveMediaCapture private constructor(
     private val HLS_ID_PATH = Regex("""/hls/[0-9a-fA-F]{16,}\.ts""")
     private val CHUNK_ID_PATH = Regex("""/chunks/[^/?#]+""")
 
-    private fun maskPath(path: String): String =
-      CHUNK_ID_PATH.replace(
-        HLS_ID_PATH.replace(
-          KEY_ID_PATH.replace(path, "/seg-key/<id>"),
-          "/hls/<id>.ts"
-        ),
-        "/chunks/<id>"
-      )
+    private fun maskPath(path: String): String = CHUNK_ID_PATH.replace(
+      HLS_ID_PATH.replace(
+        KEY_ID_PATH.replace(path, "/seg-key/<id>"),
+        "/hls/<id>.ts"
+      ),
+      "/chunks/<id>"
+    )
 
     /** Keep only scheme, host and masked path; never log query or fragment values. */
     private fun sanitizeUrl(raw: String?): String {
@@ -158,8 +156,7 @@ class LiveMediaCapture private constructor(
       }
     }
 
-    private fun sanitizeText(text: String?): String =
-      URL_IN_TEXT.replace(text.orEmpty()) { sanitizeUrl(it.value) }
+    private fun sanitizeText(text: String?): String = URL_IN_TEXT.replace(text.orEmpty()) { sanitizeUrl(it.value) }
 
     private fun extensionFor(mime: String): String {
       val m = mime.lowercase(Locale.US)
@@ -475,10 +472,14 @@ class LiveMediaCapture private constructor(
         }?.value.orEmpty()
         val lowerU = u.lowercase(Locale.US)
         val isPlayerHost = runCatching { Uri.parse(u).host == host }.getOrDefault(false)
-        val interesting = lowerU.contains("/playlist/") || lowerU.contains("/seg-key/") ||
-          lowerU.contains("/hls/") || lowerU.contains("/chunks/") ||
-          lowerU.contains("/sw.js") || lowerU.contains(".m3u8") ||
-          lowerU.contains(".ts") || lowerU.contains("/player/") ||
+        val interesting = lowerU.contains("/playlist/") ||
+          lowerU.contains("/seg-key/") ||
+          lowerU.contains("/hls/") ||
+          lowerU.contains("/chunks/") ||
+          lowerU.contains("/sw.js") ||
+          lowerU.contains(".m3u8") ||
+          lowerU.contains(".ts") ||
+          lowerU.contains("/player/") ||
           (isPlayerHost && !lowerU.contains("/static/"))
         if (interesting) {
           if (mediaRequestCount.getAndIncrement() < 120) {
@@ -490,7 +491,8 @@ class LiveMediaCapture private constructor(
           }
         }
         val segHost = runCatching { Uri.parse(u).host?.lowercase(Locale.US) }.getOrNull().orEmpty()
-        if (segHost.endsWith("googleusercontent.com") && request?.method == "GET" &&
+        if (segHost.endsWith("googleusercontent.com") &&
+          request?.method == "GET" &&
           isMediaRequest(u, accept, dest)
         ) {
           val proxied = fetchSegmentWithRetry(u, headers)
@@ -845,8 +847,10 @@ class LiveMediaCapture private constructor(
     val audioReady = audioCandidate?.entries?.isNotEmpty() == true
     val bothReady = videoReady && audioReady
     if (bothReady && bothTracksReadyAt == 0L) bothTracksReadyAt = now
-    val bothHaveTwo = videoCandidate != null && audioCandidate != null &&
-      videoCandidate.entries.size >= 2 && audioCandidate.entries.size >= 2
+    val bothHaveTwo = videoCandidate != null &&
+      audioCandidate != null &&
+      videoCandidate.entries.size >= 2 &&
+      audioCandidate.entries.size >= 2
     // Start playback soon after both tracks have media, but keep a short
     // settle window so the first snapshot has some runway instead of causing
     // immediate placeholder seeks on the hidden page.
@@ -1268,4 +1272,3 @@ class LiveMediaCapture private constructor(
     override fun getResponseHeaders(): Map<String, List<String>> = emptyMap()
   }
 }
-

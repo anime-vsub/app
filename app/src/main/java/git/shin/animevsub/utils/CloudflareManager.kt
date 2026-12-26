@@ -1,6 +1,5 @@
 package git.shin.animevsub.utils
 
-import android.os.Build
 import android.os.Handler
 import android.util.Base64
 import android.os.Looper
@@ -147,8 +146,7 @@ class CloudflareManager @Inject constructor(
 
     fun getCurrentUserAgent(): String = instance?.currentUserAgent() ?: DEFAULT_USER_AGENT
 
-    fun profileForUserAgent(ua: String?): BrowserProfile? =
-      PROFILES.firstOrNull { it.userAgent == ua }
+    fun profileForUserAgent(ua: String?): BrowserProfile? = PROFILES.firstOrNull { it.userAgent == ua }
 
     /**
      * Apply the selected browser identity and matching
@@ -221,8 +219,7 @@ class CloudflareManager @Inject constructor(
 
   fun currentProfile(): BrowserProfile = PROFILES[profileIndex.coerceIn(PROFILES.indices)]
 
-  fun clientHintsForUserAgent(ua: String? = null): Map<String, String> =
-    (profileForUserAgent(ua ?: currentProfile().userAgent) ?: currentProfile()).clientHints()
+  fun clientHintsForUserAgent(ua: String? = null): Map<String, String> = (profileForUserAgent(ua ?: currentProfile().userAgent) ?: currentProfile()).clientHints()
 
   /**
    * Shared visibility/focus/layout shim injected at document start into
@@ -509,7 +506,9 @@ class CloudflareManager @Inject constructor(
         "src=\"" + url.replace("\"", "&quot;") + "\"></iframe>" +
         "<script>window.__avsFrame=document.getElementById('avsFrame');</script>" +
         "</body></html>"
-    } else null
+    } else {
+      null
+    }
     val webView = WebView(context).apply {
       settings.javaScriptEnabled = true
       settings.domStorageEnabled = true
@@ -598,7 +597,7 @@ class CloudflareManager @Inject constructor(
         private fun harvest(view: WebView?) {
           val target = view ?: run { deferred.complete(null); return }
           target.evaluateJavascript(harvestJs) { result ->
-            val parsed = parseRenderedPlayer(unquoteJson(result), currentUserAgent())  // normalized UA
+            val parsed = parseRenderedPlayer(unquoteJson(result), currentUserAgent()) // normalized UA
             if (parsed == null) {
               // One retry: the page may still be assembling the loader.
               handler.postDelayed({
@@ -1001,7 +1000,9 @@ class CloudflareManager @Inject constructor(
         "<iframe id=\"avs-frame\" src=\"$safeUrl\" " +
         "style=\"position:fixed;left:0;top:0;width:1280px;height:720px;border:0\" allowfullscreen></iframe>" +
         "</body></html>"
-    } else null
+    } else {
+      null
+    }
 
     var blockedResources = 0
     val blockedUrls = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
@@ -1023,8 +1024,10 @@ class CloudflareManager @Inject constructor(
         request: WebResourceRequest?
       ): WebResourceResponse? {
         val u = request?.url?.toString() ?: return null
-        if (captureAnchorUrl != null && request?.isForMainFrame == true &&
-          u == captureAnchorUrl && captureWrapperHtml != null
+        if (captureAnchorUrl != null &&
+          request?.isForMainFrame == true &&
+          u == captureAnchorUrl &&
+          captureWrapperHtml != null
         ) {
           return WebResourceResponse(
             "text/html",
