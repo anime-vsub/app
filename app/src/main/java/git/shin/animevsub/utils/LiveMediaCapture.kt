@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.util.Base64
 import android.util.Log
 import android.view.ViewGroup
 import android.webkit.ConsoleMessage
@@ -43,7 +44,9 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
 import java.io.InputStream
+import java.net.InetAddress
 import java.net.URL
+import java.net.UnknownHostException
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -51,6 +54,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.ceil
+import okhttp3.Dns
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
@@ -80,6 +84,12 @@ class LiveMediaCapture private constructor(
     private const val PLAYLIST_STUCK_COEFFICIENT = 1.0e9
     private const val STALL_NUDGE_MS = 8_000L
     private const val MAX_CHALLENGE_ATTEMPTS = 2
+    private val SINGLE_RANGE_WITH_START = Regex("""bytes=\d+-\d*""")
+
+    private fun parseContentRangeStart(value: String?): Long? {
+      if (value == null || !value.startsWith("bytes ")) return null
+      return value.substringAfter("bytes ").substringBefore('-').toLongOrNull()
+    }
 
     private val sessions = ConcurrentHashMap<String, LiveMediaCapture>()
 
@@ -287,6 +297,7 @@ class LiveMediaCapture private constructor(
   private var pollCount = 0
   private var lastPollLogAt = 0L
   private val mediaRequestCount = AtomicLong(0L)
+  private val segmentLogCount = AtomicLong(0L)
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
   private val playerHost = runCatching { URL(playerUrl).host }.getOrNull()
   private val playerPath = runCatching { Uri.parse(playerUrl).path }.getOrNull()
@@ -304,9 +315,79 @@ class LiveMediaCapture private constructor(
 
   private val webView: WebView = createWebView()
 
+  /** Bootstrap client used only for DNS-over-HTTPS lookups. */
+  private val dohClient: OkHttpClient by lazy {
+    OkHttpClient.Builder()
+      .connectTimeout(5, java.util.concurrent.TimeUnit.SECONDS)
+      .readTimeout(5, java.util.concurrent.TimeUnit.SECONDS)
+      .retryOnConnectionFailure(true)
+      .build()
+  }
+
+  private val segmentDns = object : Dns {
+    private val cache = ConcurrentHashMap<String, List<InetAddress>>()
+
+    override fun lookup(hostname: String): List<InetAddress> {
+      cache[hostname]?.takeIf { it.isNotEmpty() }?.let { return it }
+      val system = runCatching { Dns.SYSTEM.lookup(hostname) }.getOrNull()
+      if (!system.isNullOrEmpty()) {
+        cache[hostname] = system
+        return system
+      }
+      val resolved = resolveViaDoh(hostname)
+      if (resolved.isNotEmpty()) {
+        cache[hostname] = resolved
+        Log.w(TAG, "live dns doh $hostname -> ${resolved.joinToString(",") { it.hostAddress.orEmpty() }}")
+        return resolved
+      }
+      Log.w(TAG, "live dns failed $hostname")
+      throw UnknownHostException(hostname)
+    }
+  }
+
+  private fun resolveViaDoh(hostname: String): List<InetAddress> {
+    val encoded = Uri.encode(hostname)
+    val endpoints = listOf(
+      "https://dns.google/resolve?name=$encoded&type=A",
+      "https://cloudflare-dns.com/dns-query?name=$encoded&type=A"
+    )
+    for (endpoint in endpoints) {
+      val resolved = runCatching {
+        val request = Request.Builder()
+          .url(endpoint)
+          .header("Accept", "application/dns-json")
+          .get()
+          .build()
+        dohClient.newCall(request).execute().use { response ->
+          if (!response.isSuccessful) {
+            Log.w(TAG, "live dns doh http=${response.code} host=${Uri.parse(endpoint).host}")
+            return@use emptyList()
+          }
+          val body = JSONObject(response.body?.string().orEmpty())
+          val answers = body.optJSONArray("Answer") ?: return@use emptyList()
+          val list = ArrayList<InetAddress>()
+          for (i in 0 until answers.length()) {
+            val item = answers.optJSONObject(i) ?: continue
+            if (item.optInt("type") != 1) continue
+            val ip = item.optString("data")
+            if (ip.isNotBlank()) {
+              runCatching { list.add(InetAddress.getByName(ip)) }
+            }
+          }
+          list
+        }
+      }.onFailure {
+        Log.w(TAG, "live dns doh err=${it.javaClass.simpleName}:${it.message} host=$hostname")
+      }.getOrNull().orEmpty()
+      if (resolved.isNotEmpty()) return resolved
+    }
+    return emptyList()
+  }
+
   /** Shared client for retrying segment fetches the WebView itself dropped. */
   private val segmentClient: OkHttpClient by lazy {
     OkHttpClient.Builder()
+      .dns(segmentDns)
       .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
       .readTimeout(45, java.util.concurrent.TimeUnit.SECONDS)
       .retryOnConnectionFailure(true)
@@ -327,6 +408,7 @@ class LiveMediaCapture private constructor(
     attempts: Int = 4
   ): WebResourceResponse? {
     var lastError: Exception? = null
+    val startedAt = SystemClock.uptimeMillis()
     for (attempt in 1..attempts) {
       try {
         val builder = Request.Builder().url(url).get()
@@ -339,7 +421,25 @@ class LiveMediaCapture private constructor(
           val body = response.body?.bytes() ?: ByteArray(0)
           if (!response.isSuccessful || body.isEmpty()) {
             lastError = IOException("HTTP ${response.code} len=${body.size}")
+            if (segmentLogCount.getAndIncrement() < 40) {
+              Log.w(
+                TAG,
+                "live proxy attempt=$attempt code=${response.code} len=${body.size} " +
+                  "ms=${SystemClock.uptimeMillis() - startedAt} url=${sanitizeUrl(url)}"
+              )
+            }
             return@use
+          }
+          if (segmentLogCount.getAndIncrement() < 40) {
+            val range = headers.entries.firstOrNull {
+              it.key.equals("Range", ignoreCase = true)
+            }?.value.orEmpty()
+            Log.w(
+              TAG,
+              "live proxy ok code=${response.code} len=${body.size} " +
+                "ms=${SystemClock.uptimeMillis() - startedAt} range=${range.take(40)} " +
+                "url=${sanitizeUrl(url)}"
+            )
           }
           val responseHeaders = linkedMapOf(
             "content-type" to (response.header("content-type") ?: "application/octet-stream"),
@@ -349,17 +449,35 @@ class LiveMediaCapture private constructor(
           )
           response.header("content-range")?.let { responseHeaders["content-range"] = it }
           response.header("accept-ranges")?.let { responseHeaders["accept-ranges"] = it }
+          val rawStream = ByteArrayInputStream(body)
+          val outHeaders = linkedMapOf(
+            "content-type" to responseHeaders["content-type"],
+            "cache-control" to "no-store",
+            "access-control-allow-origin" to "*",
+            "access-control-allow-headers" to "*",
+            "access-control-expose-headers" to "Content-Length, Content-Range",
+            "content-length" to body.size.toString()
+          )
+          response.header("content-range")?.let { outHeaders["content-range"] = it }
+          response.header("accept-ranges")?.let { outHeaders["accept-ranges"] = it }
           return WebResourceResponse(
             responseHeaders["content-type"],
             null,
             response.code,
             if (response.code == 206) "Partial Content" else "OK",
-            responseHeaders,
-            ByteArrayInputStream(body)
+            outHeaders,
+            rawStream
           )
         }
       } catch (e: Exception) {
         lastError = e
+        if (segmentLogCount.getAndIncrement() < 40) {
+          Log.w(
+            TAG,
+            "live proxy attempt=$attempt err=${e.javaClass.simpleName}:${e.message} " +
+              "ms=${SystemClock.uptimeMillis() - startedAt} url=${sanitizeUrl(url)}"
+          )
+        }
       }
       if (attempt < attempts) {
         runCatching { Thread.sleep(300L * attempt) }
@@ -429,7 +547,22 @@ class LiveMediaCapture private constructor(
     // player silently falls back to an audio-only SourceBuffer.
     val wrapperHost = runCatching { URL(baseUrl.orEmpty()).host }.getOrNull()
       ?.takeIf { it.isNotBlank() } ?: host
-    val anchorUrl = "https://$wrapperHost/__avs_anchor__"
+    // Serve the wrapper at the real page path embedded in the player URL
+    // (nextUrl) so the provider edge sees the same Referer it expects from
+    // the site. The wrapper is still local HTML; the real site page is never
+    // loaded. Using a synthetic /__avs_anchor__ path makes the edge fall back
+    // to an audio-only stream on some sessions.
+    val nextPath = runCatching {
+      Uri.parse(playerUrl).getQueryParameter("nextUrl")
+    }.getOrNull()
+      ?.let { runCatching { URL(it) }.getOrNull() }
+      ?.takeIf { it.host.equals(wrapperHost, ignoreCase = true) }
+      ?.let { url ->
+        val path = url.path.orEmpty().ifEmpty { "/" }
+        val query = url.query?.let { "?$it" }.orEmpty()
+        if (path.startsWith("/__avs")) null else path + query
+      }
+    val anchorUrl = "https://$wrapperHost" + (nextPath ?: "/__avs_anchor__")
 
     // The provider's init script rejects debuggable WebView sessions and
     // returns unusable seg-keys, so always disable WebView debugging.
@@ -466,7 +599,7 @@ class LiveMediaCapture private constructor(
               isMainFrame: Boolean,
               replyProxy: JavaScriptReplyProxy
             ) {
-              handleWebMessage(message)
+              handleWebMessage(view, message)
             }
           }
         )
@@ -509,6 +642,10 @@ class LiveMediaCapture private constructor(
         "window.__avsCmd=function(cmd,arg){" +
         "var f=document.getElementById('avs-frame');" +
         "if(f&&f.contentWindow)f.contentWindow.postMessage({__avsCmd:cmd,arg:arg},'*');" +
+        "};" +
+        "window.__avsBridgeReply=function(s){" +
+        "var f=document.getElementById('avs-frame');" +
+        "if(f&&f.contentWindow)f.contentWindow.postMessage({__avsBridgeReply:s},'*');" +
         "};" +
         "</script>"
     val wrapperHtml =
@@ -576,7 +713,10 @@ class LiveMediaCapture private constructor(
           blockedUrls.add(u)
           if (blockedLogged < 30) {
             blockedLogged++
-            Log.w(TAG, "live blocked ${sanitizeUrl(u).take(100)}")
+            Log.w(
+              TAG,
+              "live blocked ${sanitizeUrl(u).take(100)} dest=${dest.take(20)} accept=${accept.take(30)}"
+            )
           }
           return WebResourceResponse(
             "text/plain",
@@ -740,9 +880,14 @@ class LiveMediaCapture private constructor(
     evalControl("window.__avsCmd&&window.__avsCmd('seek',$startSec);'seek'")
   }
 
-  private fun handleWebMessage(message: WebMessageCompat) {
+  private fun handleWebMessage(view: WebView, message: WebMessageCompat) {
     if (message.type == WebMessageCompat.TYPE_STRING) {
-      message.data?.let { handleReport(it) }
+      val text = message.data.orEmpty()
+      if (text.startsWith("AVS_FETCH ")) {
+        handleSegmentBridge(view, text.removePrefix("AVS_FETCH "))
+      } else {
+        text.takeIf { it.isNotEmpty() }?.let { handleReport(it) }
+      }
       return
     }
     if (message.type != WebMessageCompat.TYPE_ARRAY_BUFFER) return
@@ -771,6 +916,127 @@ class LiveMediaCapture private constructor(
       Log.w(TAG, "live message parse failed: ${e.message}")
     }
   }
+
+  private fun deliverBridgeMessage(view: WebView, msg: String) {
+    runCatching {
+      val quoted = JSONObject.quote(msg)
+      val js =
+        "(function(){var f=document.getElementById('avs-frame');" +
+          "if(!f||!f.contentWindow)return 'noframe';" +
+          "f.contentWindow.postMessage({__avsBridgeReply:$quoted},'*');return 'sent';})()"
+      view.evaluateJavascript(js, null)
+    }.onFailure {
+      Log.w(TAG, "live bridge deliver failed: ${it.javaClass.simpleName}:${it.message}")
+    }
+  }
+
+  /**
+   * Fetch a protected segment on behalf of the player page. The page's own
+   * network stack cannot deliver byte-range 206 bodies through
+   * shouldInterceptRequest (Chromium applies Range a second time), so the
+   * shim asks Kotlin for the bytes and resolves its XHR locally.
+   */
+  private fun handleSegmentBridge(view: WebView, payload: String) {
+    scope.launch(Dispatchers.IO) {
+      var id = ""
+      try {
+        val obj = JSONObject(payload)
+        id = obj.optString("id")
+        val url = obj.optString("url")
+        val headers = linkedMapOf<String, String>()
+        val hn = obj.optJSONObject("headers")
+        if (hn != null) {
+          val it = hn.keys()
+          while (it.hasNext()) {
+            val key = it.next()
+            headers[key] = hn.optString(key)
+          }
+        }
+        val range = headers.entries.firstOrNull {
+          it.key.equals("Range", ignoreCase = true)
+        }?.value.orEmpty()
+        val startedAt = SystemClock.uptimeMillis()
+        val result = fetchSegmentRaw(url, headers)
+        val encoded = Base64.encodeToString(result.fourth, Base64.NO_WRAP)
+        if (segmentLogCount.getAndIncrement() < 40) {
+          Log.w(
+            TAG,
+            "live bridge ok code=${result.first} len=${result.fourth.size} " +
+              "ms=${SystemClock.uptimeMillis() - startedAt} range=${range.take(40)} " +
+              "url=${sanitizeUrl(url)}"
+          )
+        }
+        val chunkSize = 200_000
+        val total = (encoded.length + chunkSize - 1) / chunkSize
+        for (i in 0 until total) {
+          val from = i * chunkSize
+          val to = minOf(encoded.length, from + chunkSize)
+          val out = JSONObject()
+            .put("id", id)
+            .put("ok", true)
+            .put("seq", i)
+            .put("total", total)
+            .put("status", result.first)
+            .put("contentType", result.second)
+            .put("contentRange", result.third)
+            .put("body", encoded.substring(from, to))
+          val msg = "AVS_FETCH_RESULT " + out
+          mainHandler.post {
+            deliverBridgeMessage(view, msg)
+          }
+        }
+      } catch (e: Exception) {
+        if (segmentLogCount.getAndIncrement() < 40) {
+          Log.w(
+            TAG,
+            "live bridge err=${e.javaClass.simpleName}:${e.message} url=${sanitizeUrl(payload)}"
+          )
+        }
+        val out = JSONObject()
+          .put("id", id)
+          .put("ok", false)
+          .put("error", e.message ?: e.javaClass.simpleName)
+        val msg = "AVS_FETCH_RESULT " + out
+        mainHandler.post { deliverBridgeMessage(view, msg) }
+      }
+    }
+  }
+
+  private fun fetchSegmentRaw(
+    url: String,
+    headers: Map<String, String>
+  ): Quadruple<Int, String, String, ByteArray> {
+    var lastError: Exception? = null
+    for (attempt in 1..4) {
+      try {
+        val builder = Request.Builder().url(url).get()
+        headers.forEach { (name, value) ->
+          if (!name.equals("Host", true) && !name.equals("Content-Length", true)) {
+            runCatching { builder.header(name, value) }
+          }
+        }
+        segmentClient.newCall(builder.build()).execute().use { response ->
+          val body = response.body?.bytes() ?: ByteArray(0)
+          if (!response.isSuccessful || body.isEmpty()) {
+            lastError = IOException("HTTP ${response.code} len=${body.size}")
+          } else {
+            return Quadruple(
+              response.code,
+              response.header("content-type") ?: "application/octet-stream",
+              response.header("content-range").orEmpty(),
+              body
+            )
+          }
+        }
+      } catch (e: Exception) {
+        lastError = e
+      }
+      if (attempt < 4) runCatching { Thread.sleep(300L * attempt) }
+    }
+    throw lastError ?: IOException("segment fetch failed")
+  }
+
+  private data class Quadruple<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
 
   /** Element/MediaSource lifecycle reports from the page (no media bytes). */
   private fun handleReport(raw: String) {
@@ -1363,5 +1629,39 @@ class LiveMediaCapture private constructor(
     }
 
     override fun getResponseHeaders(): Map<String, List<String>> = emptyMap()
+  }
+}
+
+/**
+ * Android WebView skips to the requested Range start again when reading an
+ * intercepted 206 response body. Prefix the already-sliced body so the
+ * WebView's skip consumes only this prefix and reads return the real bytes.
+ */
+private class SkippedPrefixInputStream(
+  prefixLength: Long,
+  private val body: InputStream
+) : InputStream() {
+  private var prefixRemaining = prefixLength
+
+  override fun available(): Int {
+    val total = prefixRemaining + body.available()
+    if (total > Int.MAX_VALUE) return 0
+    return total.toInt()
+  }
+
+  override fun skip(n: Long): Long {
+    if (n <= 0) return 0
+    if (prefixRemaining == 0L) return body.skip(n)
+    val skipped = minOf(n, prefixRemaining, Int.MAX_VALUE.toLong())
+    prefixRemaining -= skipped
+    return skipped
+  }
+
+  override fun read(): Int = body.read()
+
+  override fun read(b: ByteArray, off: Int, len: Int): Int = body.read(b, off, len)
+
+  override fun close() {
+    body.close()
   }
 }

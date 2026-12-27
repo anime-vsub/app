@@ -578,10 +578,35 @@
   try {
     var MS = window.MediaSource;
     if (MS && MS.prototype && MS.prototype.addSourceBuffer) {
+      function avsNormalizeMime(mime) {
+        // Android WebView rejects AAC Main/HE-AAC profiles that the device
+        // decoder handles as AAC-LC. Map them to the LC codec string before
+        // handing the buffer to MediaSource.
+        return String(mime || "").replace(/mp4a\.40\.(?:1|3|5)\b/g, "mp4a.40.2");
+      }
+      try {
+        var origIsTypeSupported = MS.isTypeSupported;
+        if (typeof origIsTypeSupported === "function") {
+          MS.isTypeSupported = function (type) {
+            var original = String(type);
+            var normalized = avsNormalizeMime(type);
+            var supported = origIsTypeSupported.apply(this, normalized === original ? arguments : [normalized]);
+            if (!supported && normalized !== original) {
+              supported = origIsTypeSupported.apply(this, arguments);
+            }
+            publish("isTypeSupported", original + " -> " + !!supported);
+            return supported;
+          };
+        }
+      } catch (itsErr) {}
       var origAddSourceBuffer = MS.prototype.addSourceBuffer;
       var wrappedAddSourceBuffer = function (mime) {
         var sb;
+        var normalized = avsNormalizeMime(mime);
         try {
+          if (normalized !== mime) {
+            arguments[0] = normalized;
+          }
           sb = origAddSourceBuffer.apply(this, arguments);
         } catch (err) {
           cap.errors.push("addSourceBufferErr:" + String(err));
@@ -589,12 +614,17 @@
           throw err;
         }
         try {
-          sb.__avsMime = String(mime || "");
+          sb.__avsMime = String(normalized || "");
+          sb.__avsRequestedMime = String(mime || "");
           sb.__avsIndex = cap.buffers.length;
           sb.__avsAppends = 0;
           cap.buffers.push(sb.__avsMime);
           cap.mime = sb.__avsMime;
-          publish("addSourceBuffer", "i=" + sb.__avsIndex + " " + sb.__avsMime);
+          publish(
+            "addSourceBuffer",
+            "i=" + sb.__avsIndex + " " + sb.__avsMime +
+            (sb.__avsRequestedMime !== sb.__avsMime ? " (from " + sb.__avsRequestedMime + ")" : "")
+          );
           sb.addEventListener("updateend", function () {
             if (sb.__avsAppends <= 3) publish("updateend", sb.__avsMime);
           });
@@ -734,18 +764,226 @@
   // Light network logging: shows what the page fetched without ever storing
   // key material or fragment bodies.
   // ------------------------------------------------------------------
+  // ------------------------------------------------------------------
+  // Kotlin segment bridge: protected googleusercontent segments.
+  //
+  // Android WebView drops the body of an intercepted 206 response (Chromium
+  // skips over the Range offset a second time), so the page's own XHR sees
+  // status 206 with an empty ArrayBuffer. Ask Kotlin (OkHttp + DoH + retry)
+  // for the bytes and resolve the XHR locally instead.
+  // ------------------------------------------------------------------
+  var avsFetchPending = {};
+  var avsFetchSeq = 1;
+  var avsBridgeInstalled = false;
+
+  function handleBridgeMessage(ev) {
+    var text = ev && ev.data;
+    if (typeof text !== "string" || text.indexOf("AVS_FETCH_RESULT ") !== 0) return;
+    var obj;
+    try { obj = JSON.parse(text.slice("AVS_FETCH_RESULT ".length)); } catch (e) { return; }
+    var pending = avsFetchPending[obj.id];
+    if (!pending) return;
+    if (!obj.ok) {
+      finishBridgeFetch(pending);
+      pending.reject(new Error(obj.error || "bridge fetch failed"));
+      return;
+    }
+    if (typeof obj.seq === "number" && obj.total) {
+      if (!pending.parts) pending.parts = new Array(obj.total);
+      if (pending.parts[obj.seq] !== undefined) return;
+      pending.parts[obj.seq] = obj.body || "";
+      pending.got = (pending.got || 0) + 1;
+      if (pending.got < obj.total) return;
+      obj.body = pending.parts.join("");
+    }
+    finishBridgeFetch(pending);
+    try {
+      var bin = atob(obj.body || "");
+      var out = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+      pending.resolve({
+        status: obj.status || 0,
+        contentType: obj.contentType || "",
+        contentRange: obj.contentRange || "",
+        bytes: out
+      });
+    } catch (e) {
+      pending.reject(e);
+    }
+  }
+
+  try {
+    window.addEventListener("message", function (ev) {
+      var d = ev && ev.data;
+      if (d && typeof d.__avsBridgeReply === "string") {
+        handleBridgeMessage({ data: d.__avsBridgeReply });
+      }
+    });
+  } catch (e) {}
+
+  function installBridgeReply() {
+    if (avsBridgeInstalled) return true;
+    var target = sender();
+    if (!target) return false;
+    avsBridgeInstalled = true;
+    try {
+      target.onmessage = handleBridgeMessage;
+      if (typeof target.addEventListener === "function") {
+        target.addEventListener("message", handleBridgeMessage);
+      }
+    } catch (e) {
+      return false;
+    }
+    return true;
+  }
+
+  var avsFetchQueue = [];
+  var avsFetchActive = 0;
+  var AVS_FETCH_CONCURRENCY = 1;
+
+  function pumpBridgeFetch() {
+    while (avsFetchActive < AVS_FETCH_CONCURRENCY && avsFetchQueue.length > 0) {
+      var job = avsFetchQueue.shift();
+      avsFetchActive++;
+      startBridgeFetch(job);
+    }
+  }
+
+  function finishBridgeFetch(job) {
+    delete avsFetchPending[job.id];
+    avsFetchActive = Math.max(0, avsFetchActive - 1);
+    pumpBridgeFetch();
+  }
+
+  function startBridgeFetch(job) {
+    var target = sender();
+    if (!target) {
+      avsFetchActive = Math.max(0, avsFetchActive - 1);
+      job.reject(new Error("capture bridge unavailable"));
+      return;
+    }
+    var id = "f" + (avsFetchSeq++) + "_" + Date.now();
+    job.id = id;
+    avsFetchPending[id] = job;
+    var payload = JSON.stringify({ id: id, url: job.url, headers: job.headers || {} });
+    try {
+      target.postMessage("AVS_FETCH " + payload);
+    } catch (e) {
+      finishBridgeFetch(job);
+      job.reject(e);
+      return;
+    }
+    setTimeout(function () {
+      if (avsFetchPending[id]) {
+        finishBridgeFetch(job);
+        job.reject(new Error("bridge timeout"));
+      }
+    }, 240000);
+  }
+
+  function bridgeFetch(url, headers) {
+    return new Promise(function (resolve, reject) {
+      if (!installBridgeReply()) {
+        reject(new Error("capture bridge unavailable"));
+        return;
+      }
+      if (!sender()) {
+        reject(new Error("capture bridge unavailable"));
+        return;
+      }
+      avsFetchQueue.push({ url: url, headers: headers || {}, resolve: resolve, reject: reject });
+      pumpBridgeFetch();
+    });
+  }
+
+  function isBridgeHost(url) {
+    try {
+      var u = new URL(String(url), location.href);
+      return /(^|\.)googleusercontent\.com$/i.test(u.hostname);
+    } catch (e) {
+      return String(url || "").indexOf("googleusercontent.com") >= 0;
+    }
+  }
+
+  function bytesToText(u8) {
+    try {
+      return new TextDecoder("utf-8").decode(u8);
+    } catch (e) {
+      var out = "";
+      for (var i = 0; i < u8.length; i++) out += String.fromCharCode(u8[i]);
+      return out;
+    }
+  }
+
   try {
     var OrigXHR = window.XMLHttpRequest;
     if (OrigXHR && OrigXHR.prototype && OrigXHR.prototype.open) {
       var origXhrOpen = OrigXHR.prototype.open;
       var origXhrSend = OrigXHR.prototype.send;
+      var origXhrSetHeader = OrigXHR.prototype.setRequestHeader;
+
       OrigXHR.prototype.open = function (method, url) {
+        var m = String(method || "GET").toUpperCase();
+        var u = String(url || "");
         try {
-          this.__avsMethod = String(method || "GET").toUpperCase();
-          this.__avsUrl = String(url || "");
+          this.__avsMethod = m;
+          this.__avsUrl = u;
+          this.__avsReqHeaders = {};
+          if (m === "GET" && isBridgeHost(u)) {
+            var xhr = this;
+            var def = function (name, getter) {
+              try {
+                Object.defineProperty(xhr, name, { configurable: true, get: getter });
+                return true;
+              } catch (de) {
+                publish("bridgeDefErr", name + ":" + String(de).slice(0, 80));
+                return false;
+              }
+            };
+            this.__avsProxied = true;
+            def("readyState", function () { return xhr.__avsState || 0; });
+            def("status", function () { return xhr.__avsStatus || 0; });
+            def("statusText", function () { return xhr.__avsStatusText || ""; });
+            def("response", function () { return xhr.__avsResponse; });
+            def("responseText", function () { return xhr.__avsResponseText || ""; });
+            xhr.getAllResponseHeaders = function () {
+              var hs = xhr.__avsHeaders || {};
+              var out = "";
+              for (var k in hs) {
+                if (Object.prototype.hasOwnProperty.call(hs, k)) out += k + ": " + hs[k] + "\r\n";
+              }
+              return out;
+            };
+            xhr.getResponseHeader = function (name) {
+              var hs = xhr.__avsHeaders || {};
+              var target = String(name || "").toLowerCase();
+              for (var k in hs) {
+                if (Object.prototype.hasOwnProperty.call(hs, k) && k.toLowerCase() === target) {
+                  return hs[k];
+                }
+              }
+              return null;
+            };
+            xhr.__avsState = 1;
+            publish("bridgeOpen", safeUrl(u));
+            return;
+          }
+          this.__avsProxied = false;
         } catch (e) {}
         return origXhrOpen.apply(this, arguments);
       };
+
+      OrigXHR.prototype.setRequestHeader = function (name, value) {
+        try {
+          if (this.__avsProxied) {
+            this.__avsReqHeaders = this.__avsReqHeaders || {};
+            this.__avsReqHeaders[String(name)] = String(value);
+            return;
+          }
+        } catch (e) {}
+        return origXhrSetHeader.apply(this, arguments);
+      };
+
       OrigXHR.prototype.send = function () {
         var xhr = this;
         try {
@@ -777,8 +1015,63 @@
             });
           }
         } catch (e) {}
+
+        if (xhr.__avsProxied) {
+          var headers = xhr.__avsReqHeaders || {};
+          xhr.__avsHeaders = {};
+          publish("bridgeSend", "URL=" + String(xhr.__avsUrl || "") + " hdrs=" + Object.keys(headers).join(","));
+          bridgeFetch(xhr.__avsUrl, headers).then(function (res) {
+            publish("bridgeGot", "st=" + res.status + " len=" + res.bytes.length);
+            var ct = res.contentType || "application/octet-stream";
+            if (res.contentRange) xhr.__avsHeaders["content-range"] = res.contentRange;
+            xhr.__avsHeaders["content-type"] = ct;
+            xhr.__avsHeaders["access-control-allow-origin"] = "*";
+            xhr.__avsStatus = res.status || 200;
+            xhr.__avsStatusText = xhr.__avsStatus === 206 ? "Partial Content" : "OK";
+            var rt = String(xhr.responseType || "");
+            if (rt === "arraybuffer") {
+              xhr.__avsResponse = res.bytes.buffer;
+            } else if (rt === "blob") {
+              xhr.__avsResponse = new Blob([res.bytes], { type: ct });
+            } else if (rt === "json") {
+              var jtxt = bytesToText(res.bytes);
+              xhr.__avsResponseText = jtxt;
+              try { xhr.__avsResponse = JSON.parse(jtxt); } catch (je) { xhr.__avsResponse = null; }
+            } else {
+              var txt = bytesToText(res.bytes);
+              xhr.__avsResponseText = txt;
+              xhr.__avsResponse = txt;
+            }
+            xhr.__avsState = 4;
+            fire(xhr, "readystatechange");
+            fire(xhr, "load");
+            fire(xhr, "loadend");
+          }, function (err) {
+            publish("bridgeErr", String(err && err.message || err).slice(0, 120));
+            xhr.__avsStatus = 0;
+            xhr.__avsStatusText = "";
+            xhr.__avsState = 4;
+            fire(xhr, "readystatechange");
+            fire(xhr, "error");
+            fire(xhr, "loadend");
+          });
+          return;
+        }
         return origXhrSend.apply(this, arguments);
       };
+    }
+    function fire(xhr, type) {
+      try {
+        var ev;
+        if (typeof Event === "function") ev = new Event(type);
+        else ev = { type: type };
+        xhr.dispatchEvent(ev);
+        return;
+      } catch (e) {}
+      try {
+        var handler = xhr["on" + type];
+        if (typeof handler === "function") handler.call(xhr, { type: type });
+      } catch (e) {}
     }
   } catch (e) {
     cap.errors.push("XHR " + String(e));
@@ -801,6 +1094,39 @@
         } catch (e) {}
         var started = Math.round(performance.now());
         var result;
+        if (method === "GET" && isBridgeHost(url)) {
+          var fheaders = {};
+          try {
+            if (init && init.headers) {
+              if (typeof init.headers.forEach === "function") {
+                init.headers.forEach(function (v, k) { fheaders[k] = v; });
+              } else {
+                for (var fk in init.headers) fheaders[fk] = init.headers[fk];
+              }
+            }
+          } catch (he) {}
+          return bridgeFetch(url, fheaders).then(function (res) {
+            var hdrs = { "content-type": res.contentType || "application/octet-stream" };
+            if (res.contentRange) hdrs["content-range"] = res.contentRange;
+            hdrs["access-control-allow-origin"] = "*";
+            var resp;
+            try {
+              resp = new Response(res.bytes, { status: res.status || 200, headers: hdrs });
+            } catch (re) {
+              resp = new Response(res.bytes, { headers: hdrs });
+            }
+            recordNet(
+              "fetch " + method + " " + safeUrl(url) + " st=" + (resp ? resp.status : 0) +
+              " ok=" + !!(resp && resp.ok) +
+              " ms=" + Math.max(0, Math.round(performance.now()) - started)
+            );
+            return resp;
+          }, function (err) {
+            recordNet("fetch " + method + " " + safeUrl(url) + " err=" +
+              String(err && err.message || err).slice(0, 100));
+            throw err;
+          });
+        }
         try {
           result = origFetch.apply(this, arguments);
         } catch (err) {
@@ -851,6 +1177,42 @@
   } catch (e) {
     cap.errors.push("URL " + String(e));
   }
+
+  try {
+    var diagTimer = 0;
+    var diagLoop = function () {
+      diagTimer++;
+      try {
+        var g6 = typeof window._avsG6Diag === "function" ? window._avsG6Diag() : null;
+        var dg = window._avsDiag || {};
+        var info = {
+          href: location.href,
+          swCtrl: !!(navigator.serviceWorker && navigator.serviceWorker.controller),
+          noSw: !!window._avsNoSWFallback,
+          probe: window._avsProbe && window._avsProbe.envHash,
+          kw: typeof window._avsKw,
+          sk: typeof window._avsSk,
+          g6: g6 ? {
+            hasCrypto: !!g6.hasCrypto, placeholderSeen: !!g6.placeholderSeen,
+            decryptOK: g6.decryptOK, decryptFail: g6.decryptFail,
+            rewroteToCdn: g6.rewroteToCdn, fallthroughPlaceholder: g6.fallthroughPlaceholder,
+            keyCacheSize: g6.keyCacheSize, hasSessionKey: !!g6.sessionKey,
+            lastError: g6.lastError ? String(g6.lastError).slice(0, 80) : ""
+          } : null,
+          diag: {
+            path: dg.path, keysFound: dg.keysFound, keysInlined: dg.keysInlined,
+            ranged: dg.ranged, rangeAt: dg.rangeAt, fullFetch: dg.fullFetch,
+            note: String(dg.note || "").slice(0, 100)
+          }
+        };
+        publish("avsdiag", JSON.stringify(info));
+      } catch (e) {
+        publish("avsdiagErr", String(e).slice(0, 120));
+      }
+      if (diagTimer < 10) setTimeout(diagLoop, 5000);
+    };
+    setTimeout(diagLoop, 6000);
+  } catch (e) {}
 
   try {
     window.addEventListener("error", function (ev) {
