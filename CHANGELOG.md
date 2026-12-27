@@ -1,3 +1,9 @@
+# [2.24.0](https://github.com/anime-vsub/app/compare/v2.23.0...v2.24.0) (2026-12-27)
+
+### Features
+
+* **playback:** surface Cloudflare challenge from hidden capture ([2f8ffe0](https://github.com/anime-vsub/app/commit/2f8ffe04d2f68318bf9de0bd5199789e1e8b7793))
+
 # [2.23.0](https://github.com/anime-vsub/app/compare/v2.22.1...v2.23.0) (2026-12-26)
 
 ### Bug Fixes
