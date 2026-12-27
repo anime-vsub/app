@@ -1,3 +1,9 @@
+# [2.25.0](https://github.com/anime-vsub/app/compare/v2.24.0...v2.25.0) (2026-12-27)
+
+### Features
+
+* **playback:** relay page media stream through capture bridge ([5b1b28b](https://github.com/anime-vsub/app/commit/5b1b28b6d8b88f895857b67b5931a531f05c79dc))
+
 # [2.24.0](https://github.com/anime-vsub/app/compare/v2.23.0...v2.24.0) (2026-12-27)
 
 ### Features
