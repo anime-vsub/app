@@ -31,7 +31,11 @@ import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import git.shin.animevsub.data.remote.api_hidden.RustCore
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
@@ -75,6 +79,7 @@ class LiveMediaCapture private constructor(
     private const val STARTUP_SETTLE_MS = 1_200L
     private const val PLAYLIST_STUCK_COEFFICIENT = 1.0e9
     private const val STALL_NUDGE_MS = 8_000L
+    private const val MAX_CHALLENGE_ATTEMPTS = 2
 
     private val sessions = ConcurrentHashMap<String, LiveMediaCapture>()
 
@@ -282,6 +287,20 @@ class LiveMediaCapture private constructor(
   private var pollCount = 0
   private var lastPollLogAt = 0L
   private val mediaRequestCount = AtomicLong(0L)
+  private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+  private val playerHost = runCatching { URL(playerUrl).host }.getOrNull()
+  private val playerPath = runCatching { Uri.parse(playerUrl).path }.getOrNull()
+
+  @Volatile
+  private var challengeHandling = false
+
+  @Volatile
+  private var challengeDismissed = false
+
+  @Volatile
+  private var lastChallengeAt = 0L
+
+  private var challengeAttempts = 0
 
   private val webView: WebView = createWebView()
 
@@ -352,6 +371,55 @@ class LiveMediaCapture private constructor(
 
   val view: WebView get() = webView
 
+  private fun isPlayerDocumentUrl(raw: String): Boolean {
+    val uri = runCatching { Uri.parse(raw) }.getOrNull() ?: return false
+    val expectedHost = playerHost ?: return false
+    if (!uri.host.equals(expectedHost, ignoreCase = true)) return false
+    val path = uri.path.orEmpty()
+    val expectedPath = playerPath.orEmpty()
+    if (expectedPath.isNotEmpty() && path == expectedPath) return true
+    return path.contains("/player/")
+  }
+
+  /**
+   * A Cloudflare challenge in the hidden iframe cannot be solved in the
+   * background: it needs a real visible WebView for the interactive captcha.
+   * Surface the existing bypass dialog, then reload the capture wrapper with
+   * the resulting clearance cookie.
+   */
+  private fun onChallengeDetected(source: String) {
+    if (closed.get() || challengeDismissed || challengeHandling) return
+    val now = SystemClock.uptimeMillis()
+    if (now - lastChallengeAt < 4_000L) return
+    lastChallengeAt = now
+    if (challengeAttempts >= MAX_CHALLENGE_ATTEMPTS) {
+      Log.w(TAG, "live challenge retries exhausted source=$source")
+      challengeDismissed = true
+      if (pageReportedError == null) pageReportedError = "Cloudflare challenge"
+      return
+    }
+    challengeAttempts++
+    challengeHandling = true
+    Log.w(TAG, "live challenge detected source=$source url=${sanitizeUrl(playerUrl)} -> visible bypass")
+    scope.launch {
+      val solved = runCatching { cloudflare.startVisibleBypass(playerUrl) }.getOrDefault(false)
+      if (closed.get()) {
+        challengeHandling = false
+        return@launch
+      }
+      if (solved) {
+        Log.w(TAG, "live challenge solved; reloading capture page")
+        runCatching { CookieManager.getInstance().flush() }
+        runCatching { webView.reload() }
+      } else {
+        Log.w(TAG, "live challenge bypass cancelled or failed")
+        challengeDismissed = true
+        if (pageReportedError == null) pageReportedError = "Cloudflare challenge"
+      }
+      challengeHandling = false
+    }
+  }
+
   private fun createWebView(): WebView {
     val host = runCatching { URL(playerUrl).host }.getOrNull()
       ?: throw IllegalStateException("Invalid player URL host")
@@ -379,7 +447,12 @@ class LiveMediaCapture private constructor(
     cloudflare.installFrameControlShim(wv)
 
     if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
-      val origins = setOf("https://$host", "http://$host")
+      val origins = setOf(
+        "https://$host",
+        "http://$host",
+        "https://$wrapperHost",
+        "http://$wrapperHost"
+      )
       runCatching {
         WebViewCompat.addWebMessageListener(
           wv,
@@ -540,6 +613,9 @@ class LiveMediaCapture private constructor(
           "live neterr main=${request?.isForMainFrame} url=${sanitizeUrl(u).take(120)} " +
             "code=${error?.errorCode} desc=${sanitizeText(error?.description?.toString()).take(160)}"
         )
+        if (isPlayerDocumentUrl(u)) {
+          onChallengeDetected("neterr:${error?.errorCode}")
+        }
       }
 
       override fun onReceivedHttpError(
@@ -548,11 +624,19 @@ class LiveMediaCapture private constructor(
         errorResponse: WebResourceResponse?
       ) {
         super.onReceivedHttpError(view, request, errorResponse)
+        val u = request?.url?.toString().orEmpty()
+        if (blockedUrls.remove(u)) return
         Log.w(
           TAG,
-          "live httperr main=${request?.isForMainFrame} url=${sanitizeUrl(request?.url?.toString()).take(130)} " +
+          "live httperr main=${request?.isForMainFrame} url=${sanitizeUrl(u).take(130)} " +
             "status=${errorResponse?.statusCode}"
         )
+        val status = errorResponse?.statusCode ?: 0
+        if (isPlayerDocumentUrl(u) &&
+          (status == 401 || status == 403 || status == 429 || status == 503)
+        ) {
+          onChallengeDetected("http:$status")
+        }
       }
     }
 
@@ -732,6 +816,14 @@ class LiveMediaCapture private constructor(
           TAG,
           "live page dom media=${payload.optInt("media")} captureStream=${payload.optBoolean("captureStream")}"
         )
+        "challenge" -> {
+          Log.w(
+            TAG,
+            "live challenge report title=${sanitizeText(payload.optString("title")).take(100)} " +
+              "marker=${payload.optString("marker").take(80)}"
+          )
+          onChallengeDetected("frame")
+        }
         "sourceopen" -> Log.w(
           TAG,
           "live sourceopen ready=${payload.optString("ready")} duration=${payload.optDouble("duration", 0.0)}"
@@ -1076,6 +1168,7 @@ class LiveMediaCapture private constructor(
     sessions.remove(sessionId)
     if (currentSession === this) currentSession = null
     synchronized(lock) { lock.notifyAll() }
+    scope.cancel()
     writer.shutdownNow()
     mainHandler.post {
       runCatching { webView.stopLoading() }

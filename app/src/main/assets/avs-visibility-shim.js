@@ -48,6 +48,20 @@
     } catch (e) {
       // Ignore read-only hosts.
     }
+    try {
+      var navProto = window.Navigator && window.Navigator.prototype;
+      if (navProto) {
+        Object.defineProperty(navProto, "webdriver", {
+          configurable: true,
+          enumerable: true,
+          get: function () {
+            return false;
+          }
+        });
+      }
+    } catch (e) {
+      // Ignore read-only hosts.
+    }
     // Hidden tabs pause requestAnimationFrame, which starves the
     // player's anti-bot timing/proof machinery and makes the edge
     // answer 403. Fall back to a timer while the real document is
@@ -155,12 +169,139 @@
       patchOffset("offsetLeft", "left");
       patchOffset("offsetTop", "top");
     }
+    var signalVisible = function () {
+      try {
+        window.dispatchEvent(new Event("focus"));
+      } catch (e) {}
+      try {
+        document.dispatchEvent(new Event("visibilitychange"));
+      } catch (e) {}
+      try {
+        document.dispatchEvent(new Event("webkitvisibilitychange"));
+      } catch (e) {}
+    };
+    signalVisible();
     try {
-      window.dispatchEvent(new Event("focus"));
-      document.dispatchEvent(new Event("visibilitychange"));
-    } catch (e) {
-      // Ignore synthetic event failures.
-    }
+      document.addEventListener("DOMContentLoaded", signalVisible);
+    } catch (e) {}
+    try {
+      window.addEventListener("load", signalVisible);
+    } catch (e) {}
+    try {
+      window.setTimeout(signalVisible, 100);
+      window.setTimeout(signalVisible, 800);
+    } catch (e) {}
+
+    // The Cloudflare challenge page is a separate document in the player
+    // iframe. It can require real screen visibility or an interactive
+    // Turnstile captcha; report it so Kotlin can surface a real dialog
+    // instead of waiting for media that will never arrive.
+    var reportChallenge = function (marker) {
+      try {
+        console.log(
+          "AVS_LIVE challenge marker=" + marker +
+          " title=" + String(document.title || "").slice(0, 100)
+        );
+      } catch (e) {}
+      try {
+        var target = window.avsCapture;
+        if (!target || typeof target.postMessage !== "function") return;
+        target.postMessage(JSON.stringify({
+          kind: "challenge",
+          report: {
+            url: String(location.href || "").slice(0, 220),
+            title: String(document.title || "").slice(0, 120),
+            marker: marker
+          }
+        }));
+      } catch (e) {}
+    };
+    var lastChallengeKey = "";
+    var detectChallenge = function () {
+      try {
+        var title = String(document.title || "").toLowerCase();
+        var marker = "";
+        var titleMarkers = [
+          "just a moment",
+          "chờ một chút",
+          "attention required",
+          "xác minh bảo mật",
+          "xác minh an toàn",
+          "xác minh khu vực",
+          "you have been blocked"
+        ];
+        for (var i = 0; i < titleMarkers.length; i++) {
+          if (title.indexOf(titleMarkers[i]) >= 0) {
+            marker = "title:" + titleMarkers[i];
+            break;
+          }
+        }
+        if (!marker && document.querySelector) {
+          var selectors = [
+            "#challenge-running",
+            "#cf-challenge-running",
+            ".cf-browser-verification",
+            "#turnstile-wrapper",
+            ".captcha-placeholder",
+            "script[src*='/cdn-cgi/challenge-platform/']",
+            "script[src*='challenges.cloudflare.com/turnstile']",
+            "iframe[src*='challenges.cloudflare.com']"
+          ];
+          for (var j = 0; j < selectors.length; j++) {
+            try {
+              if (document.querySelector(selectors[j])) {
+                marker = "selector:" + selectors[j];
+                break;
+              }
+            } catch (e) {}
+          }
+        }
+        if (!marker && document.body) {
+          var bodyText = "";
+          try {
+            bodyText = String(
+              document.body.innerText || document.body.textContent || ""
+            ).toLowerCase().slice(0, 4000);
+          } catch (e) {}
+          var bodyMarkers = [
+            "captcha-placeholder",
+            "cf-browser-verification",
+            "xác minh bảo mật",
+            "xác minh an toàn",
+            "error code: 1020",
+            "checking your browser",
+            "enable javascript and cookies to continue",
+            "cf-challenge"
+          ];
+          for (var k = 0; k < bodyMarkers.length; k++) {
+            if (bodyText.indexOf(bodyMarkers[k]) >= 0) {
+              marker = "body:" + bodyMarkers[k];
+              break;
+            }
+          }
+        }
+        if (!marker) return;
+        var key = marker + "|" + title;
+        if (key === lastChallengeKey) return;
+        lastChallengeKey = key;
+        reportChallenge(marker);
+      } catch (e) {
+        // Never break the page.
+      }
+    };
+    var challengeChecks = 0;
+    var challengeTimer = window.setInterval(function () {
+      challengeChecks++;
+      detectChallenge();
+      if (challengeChecks >= 15) {
+        window.clearInterval(challengeTimer);
+      }
+    }, 700);
+    try {
+      document.addEventListener("DOMContentLoaded", detectChallenge);
+      window.addEventListener("load", detectChallenge);
+      detectChallenge();
+    } catch (e) {}
   } catch (e) {
     // Never break the player page.
   }

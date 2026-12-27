@@ -351,6 +351,17 @@ class CloudflareManager @Inject constructor(
     }
 
     // Fallback to dialog if headless fails
+    return showBypassDialog(url)
+  }
+
+  /**
+   * Skip the headless attempt and show the interactive WebView immediately.
+   * Used when a hidden capture iframe reports a Cloudflare challenge that
+   * requires the user to solve a captcha.
+   */
+  suspend fun startVisibleBypass(url: String): Boolean = showBypassDialog(url)
+
+  private suspend fun showBypassDialog(url: String): Boolean {
     val deferred = mutex.withLock {
       if (_bypassUrl.value != null) {
         currentDeferred
