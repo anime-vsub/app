@@ -29,6 +29,8 @@ import androidx.media3.exoplayer.hls.playlist.DefaultHlsPlaylistTracker
 import androidx.media3.exoplayer.hls.playlist.HlsPlaylistTracker
 import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebMessageCompat
+import androidx.webkit.UserAgentMetadata
+import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import git.shin.animevsub.data.remote.api_hidden.RustCore
@@ -489,6 +491,13 @@ class LiveMediaCapture private constructor(
 
   val view: WebView get() = webView
 
+  /** Real episode page to open in Chrome when the embedded WebView is blocked. */
+  val watchUrl: String = runCatching {
+    Uri.parse(playerUrl).getQueryParameter("nextUrl")
+  }.getOrNull()?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+    ?: baseUrl?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+    ?: playerUrl
+
   private fun isPlayerDocumentUrl(raw: String): Boolean {
     val uri = runCatching { Uri.parse(raw) }.getOrNull() ?: return false
     val expectedHost = playerHost ?: return false
@@ -573,11 +582,7 @@ class LiveMediaCapture private constructor(
     wv.settings.mediaPlaybackRequiresUserGesture = false
     wv.settings.blockNetworkImage = false
     wv.settings.cacheMode = WebSettings.LOAD_DEFAULT
-    CloudflareManager.applyChromeUserAgent(context, wv.settings, cloudflare.currentUserAgent())
-    cloudflare.installConsoleGuard(wv)
-    cloudflare.installVisibilityShim(wv)
-    cloudflare.installMediaCaptureShim(wv)
-    cloudflare.installFrameControlShim(wv)
+    applyAndroidChromeUserAgent(context, wv.settings)
 
     if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
       val origins = setOf(
@@ -652,7 +657,7 @@ class LiveMediaCapture private constructor(
       "<html><head><meta name=\"viewport\" content=\"width=device-width\">$wrapperScript</head>" +
         "<body style=\"margin:0;background:#000\">" +
         "<iframe id=\"avs-frame\" src=\"$safeUrl\" allow=\"autoplay; fullscreen\" " +
-        "style=\"position:fixed;left:0;top:0;width:1280px;height:720px;border:0\" allowfullscreen></iframe>" +
+        "style=\"position:fixed;left:0;top:0;width:100%;height:100%;border:0\" allowfullscreen></iframe>" +
         "</body></html>"
 
     val blockedUrls = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
@@ -699,33 +704,6 @@ class LiveMediaCapture private constructor(
                 "accept=${accept.take(24)} cookie=${headers.keys.any { it.equals("Cookie", true) }}"
             )
           }
-        }
-        val segHost = runCatching { Uri.parse(u).host?.lowercase(Locale.US) }.getOrNull().orEmpty()
-        if (segHost.endsWith("googleusercontent.com") &&
-          request?.method == "GET" &&
-          isMediaRequest(u, accept, dest)
-        ) {
-          val proxied = fetchSegmentWithRetry(u, headers)
-          if (proxied != null) return proxied
-        }
-        if (RustCore.captureShouldBlock(u, accept, dest) && !isMediaRequest(u, accept, dest)) {
-          if (blockedUrls.size > 400) blockedUrls.clear()
-          blockedUrls.add(u)
-          if (blockedLogged < 30) {
-            blockedLogged++
-            Log.w(
-              TAG,
-              "live blocked ${sanitizeUrl(u).take(100)} dest=${dest.take(20)} accept=${accept.take(30)}"
-            )
-          }
-          return WebResourceResponse(
-            "text/plain",
-            "utf-8",
-            403,
-            "Blocked",
-            mapOf("Cache-Control" to "no-store"),
-            ByteArray(0).inputStream()
-          )
         }
         return null
       }
@@ -1664,4 +1642,38 @@ private class SkippedPrefixInputStream(
   override fun close() {
     body.close()
   }
+}
+
+private fun applyAndroidChromeUserAgent(context: Context, settings: WebSettings) {
+  val pm = context.packageManager
+  val chromeVersion = runCatching {
+    @Suppress("DEPRECATION")
+    pm.getPackageInfo("com.android.chrome", 0).versionName
+  }.getOrNull()
+  val webViewVersion = WebViewCompat.getCurrentWebViewPackage(context)?.versionName
+  val full = listOfNotNull(chromeVersion, webViewVersion).firstOrNull { it.count { ch -> ch == '.' } >= 3 } ?: "159.0.8154.112"
+  val major = full.substringBefore('.').takeIf { it.isNotEmpty() && it.all(Char::isDigit) } ?: "159"
+  settings.userAgentString =
+    "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$major.0.0.0 Safari/537.36"
+  val brands = listOf(
+    Triple("Google Chrome", major, full),
+    Triple("Not/A)Brand", "8", "8.0.0.0"),
+    Triple("Chromium", major, full)
+  ).map { (brand, brandMajor, brandFull) ->
+    UserAgentMetadata.BrandVersion.Builder()
+      .setBrand(brand)
+      .setMajorVersion(brandMajor)
+      .setFullVersion(brandFull)
+      .build()
+  }
+  val meta = UserAgentMetadata.Builder()
+    .setBrandVersionList(brands)
+    .setFullVersion(full)
+    .setMobile(false)
+    .setPlatform("Android")
+    .setPlatformVersion(android.os.Build.VERSION.RELEASE + ".0.0")
+    .setArchitecture("")
+    .setModel(android.os.Build.MODEL)
+    .build()
+  runCatching { WebSettingsCompat.setUserAgentMetadata(settings, meta) }
 }

@@ -2,6 +2,7 @@ package git.shin.animevsub.ui.components.player
 
 // import androidx.compose.material.icons.filled.Cast
 import android.content.Context
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.media.AudioManager
 import android.os.SystemClock
@@ -49,6 +50,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -765,12 +767,16 @@ fun VideoPlayer(
       pendingRestorePosition = null
       return@LaunchedEffect
     }
-
-    val captureSession = if (playerData.type.lowercase() == "capture") {
-      LiveMediaCapture.findFromUri(playerData.link)
-    } else {
-      null
+    if (playerData.type.lowercase() == "capture") {
+      exoPlayer.stop()
+      exoPlayer.clearMediaItems()
+      loadedUri = null
+      loadedEpisodeId = null
+      pendingRestorePosition = null
+      return@LaunchedEffect
     }
+
+    val captureSession: LiveMediaCapture? = null
 
     val dataSourceFactory: DataSource.Factory =
       buildPlayerDataSourceFactory(playerConfig, playerData, captureSession, context)
@@ -811,6 +817,7 @@ fun VideoPlayer(
 
   LaunchedEffect(playerConfig, currentEpisode?.id, errorMessage) {
     if (playerData == null || playerData.link.isEmpty() || errorMessage != null) return@LaunchedEffect
+    if (playerData.type.lowercase() == "capture") return@LaunchedEffect
 
     val watchedConfig = playerConfig
     val watchedEpisodeId = currentEpisode?.id
@@ -844,6 +851,29 @@ fun VideoPlayer(
 
   LaunchedEffect(isTV || !isControlsVisible) {
     focusRequester?.requestFocus()
+  }
+
+  if (captureSession != null) {
+    val watchUrl = captureSession.watchUrl
+    LaunchedEffect(captureSession.sessionId) {
+      openExternalWatch(context, watchUrl)
+    }
+    Box(
+      modifier = (if (isFullScreen) Modifier.fillMaxSize() else modifier)
+        .background(Color.Black),
+      contentAlignment = Alignment.Center
+    ) {
+      Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+          text = "Trình phát nhúng không hỗ trợ stream này. Đang mở bằng Chrome...",
+          color = Color.White
+        )
+        Button(onClick = { openExternalWatch(context, watchUrl) }) {
+          Text("Mở bằng Chrome")
+        }
+      }
+    }
+    return
   }
 
   Box(
@@ -1713,6 +1743,20 @@ private fun PlaybackException.isCorruptStreamError(): Boolean = errorCode == Pla
  * attached while the player is composed. Kept out of the entry composable
  * so the entry function stays under ART's bytecode-verifier size limit.
  */
+private fun openExternalWatch(context: Context, url: String) {
+  if (url.isBlank()) return
+  val uri = android.net.Uri.parse(url)
+  val chromeIntent = Intent(Intent.ACTION_VIEW, uri).apply {
+    setPackage("com.android.chrome")
+    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+  }
+  val fallbackIntent = Intent(Intent.ACTION_VIEW, uri).apply {
+    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+  }
+  val launchedChrome = runCatching { context.startActivity(chromeIntent) }.isSuccess
+  if (!launchedChrome) runCatching { context.startActivity(fallbackIntent) }
+}
+
 @Composable
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 private fun rememberCaptureSession(playerData: git.shin.animevsub.data.model.PlayerData?): LiveMediaCapture? {
