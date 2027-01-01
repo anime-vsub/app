@@ -48,13 +48,17 @@ import git.shin.animevsub.R
 import git.shin.animevsub.data.model.AnimeCard
 import git.shin.animevsub.data.remote.api.AnimeDataSource
 import git.shin.animevsub.ui.components.badge.QualityBadge
-import git.shin.animevsub.ui.components.christmas.ChristmasCardWreath
+import git.shin.animevsub.ui.components.holiday.HolidayCardDecoration
 import git.shin.animevsub.ui.theme.CardBorder
 import git.shin.animevsub.ui.theme.ChristmasGold
 import git.shin.animevsub.ui.theme.DarkBackground
 import git.shin.animevsub.ui.theme.StarColor
 import git.shin.animevsub.ui.theme.TextPrimary
-import git.shin.animevsub.ui.theme.isChristmasThemeActive
+import git.shin.animevsub.ui.theme.HolidayTheme
+import git.shin.animevsub.ui.theme.LunarGold
+import git.shin.animevsub.ui.theme.NewYearGold
+import git.shin.animevsub.ui.theme.currentHolidayTheme
+import git.shin.animevsub.ui.theme.isHolidayThemeActive
 import git.shin.animevsub.ui.utils.tvFocusScale
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -108,10 +112,11 @@ fun AnimeCardItem(
         .clip(posterShape)
         .border(
           width = 1.dp,
-          color = if (isChristmasThemeActive()) {
-            ChristmasGold.copy(alpha = 0.35f)
-          } else {
-            CardBorder
+          color = when (currentHolidayTheme()) {
+            HolidayTheme.CHRISTMAS -> ChristmasGold.copy(alpha = 0.35f)
+            HolidayTheme.NEW_YEAR -> NewYearGold.copy(alpha = 0.38f)
+            HolidayTheme.LUNAR_NEW_YEAR -> LunarGold.copy(alpha = 0.42f)
+            HolidayTheme.NONE -> CardBorder
           },
           shape = posterShape
         )
@@ -143,8 +148,8 @@ fun AnimeCardItem(
       // Wreath frame cut from the wreath artwork: a bough along the bottom that
       // curls up both sides. Bitmaps, not drawn needles, so a grid of cards
       // still scrolls smoothly.
-      if (isChristmasThemeActive()) {
-        ChristmasCardWreath(
+      if (isHolidayThemeActive()) {
+        HolidayCardDecoration(
           modifier = Modifier
             .align(Alignment.BottomCenter)
             .fillMaxWidth()

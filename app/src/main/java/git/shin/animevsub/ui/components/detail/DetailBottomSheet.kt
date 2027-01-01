@@ -1,8 +1,6 @@
 package git.shin.animevsub.ui.components.detail
 
 import android.annotation.SuppressLint
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -27,10 +25,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,7 +38,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.AsyncImage
 import git.shin.animevsub.R
 import git.shin.animevsub.data.model.AnimeDetail
@@ -51,6 +45,7 @@ import git.shin.animevsub.data.model.CategoryLink
 import git.shin.animevsub.ui.components.common.InfoRow
 import git.shin.animevsub.ui.styles.NoPaddingTextStyle
 import git.shin.animevsub.ui.styles.SmallTextStyle
+import git.shin.animevsub.ui.components.GeckoBrowser
 import git.shin.animevsub.ui.theme.DarkCard
 import git.shin.animevsub.ui.theme.DarkSurface
 import git.shin.animevsub.ui.theme.TextGrey
@@ -222,23 +217,9 @@ fun DetailBottomSheet(
             .clip(RoundedCornerShape(8.dp))
             .background(Color.Black)
         ) {
-          var trailerWebView by remember { mutableStateOf<WebView?>(null) }
-          DisposableEffect(Unit) {
-            onDispose {
-              trailerWebView?.destroy()
-            }
-          }
-          AndroidView(
-            factory = { ctx ->
-              WebView(ctx).apply {
-                settings.javaScriptEnabled = true
-                settings.loadWithOverviewMode = true
-                settings.useWideViewPort = true
-                webViewClient = WebViewClient()
-                loadUrl(detail.trailer)
-                trailerWebView = this
-              }
-            }, modifier = Modifier.fillMaxSize()
+          GeckoBrowser(
+            url = detail.trailer,
+            modifier = Modifier.fillMaxSize()
           )
         }
       }

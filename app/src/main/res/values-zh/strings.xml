@@ -480,7 +480,7 @@
     <string name="dns_custom">自定义 DNS</string>
     <string name="custom_dns_url">自定义 DoH URL</string>
     <string name="custom_dns_url_hint">https://example.com/dns-query</string>
-    <string name="dns_info_webview">在 WebView 中启用 DNS</string>
+    <string name="dns_info_webview">在浏览器中启用 DNS</string>
     <string name="dns_info_desc">在内部浏览器和请求中使用所选的 DoH</string>
     <string name="open_system_dns_settings">打开系统私人 DNS 设置</string>
     <string name="warp_mode">Cloudflare WARP</string>
@@ -494,12 +494,13 @@
     <string name="warp_reset_desc">向 Cloudflare WARP 注册新设备</string>
     <string name="stream_expired">流媒体链接已过期。点击“重试”重新加载。</string>
 
-    <!-- 圣诞主题 -->
-    <string name="christmas_theme">圣诞主题</string>
-    <string name="christmas_theme_desc">飘雪、节日配色和祝福横幅</string>
-    <string name="christmas_theme_auto">自动（12月）</string>
-    <string name="christmas_theme_on">始终开启</string>
-    <string name="christmas_theme_off">关闭</string>
+    <!-- 节日主题 -->
+    <string name="holiday_theme">节日主题</string>
+    <string name="holiday_theme_auto">自动（按季节）</string>
+    <string name="holiday_theme_christmas">圣诞</string>
+    <string name="holiday_theme_new_year">元旦</string>
+    <string name="holiday_theme_lunar_new_year">春节</string>
+    <string name="holiday_theme_off">关闭</string>
     <string name="app_icon_christmas">圣诞</string>
     <string name="christmas_greeting_title">圣诞快乐！🎄</string>
     <string name="christmas_greeting_subtitle">愿你度过温暖舒适的追番之夜。节日快乐！</string>
@@ -509,4 +510,18 @@
     <string name="christmas_banner_badge">3D 合集</string>
     <string name="christmas_banner_cta">挑选圣诞片单</string>
     <string name="christmas_assets_credit">3D 圣诞节素材: SVGApp 图标集 (MIT)</string>
+    <string name="new_year_greeting_title">新年快乐！🎆</string>
+    <string name="new_year_greeting_subtitle">愿新的一年有精彩动画相伴，天天开心！</string>
+    <string name="new_year_greeting_countdown_title">新年就要到了！🎆</string>
+    <string name="new_year_greeting_countdown">只剩 %1$d 天。快来挑选新年追番清单吧！</string>
+    <string name="new_year_ribbon_message">新年也要开心追番 🎬</string>
+    <string name="new_year_banner_badge">新年</string>
+    <string name="new_year_banner_cta">挑选新年片单</string>
+    <string name="lunar_new_year_greeting_title">新春快乐！🧧</string>
+    <string name="lunar_new_year_greeting_subtitle">祝你新的一年万事如意、好运连连，好番看不完！</string>
+    <string name="lunar_new_year_greeting_countdown_title">春节就要到了！🧧</string>
+    <string name="lunar_new_year_greeting_countdown">只剩 %1$d 天。快来挑选春节追番清单吧！</string>
+    <string name="lunar_new_year_ribbon_message">祝你新春大吉、阖家欢乐 🎬</string>
+    <string name="lunar_new_year_banner_badge">春节合集</string>
+    <string name="lunar_new_year_banner_cta">挑选春节片单</string>
 </resources>

@@ -11,9 +11,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import git.shin.animevsub.ui.theme.ChristmasGold
+import git.shin.animevsub.ui.theme.HolidayGoldAccent
 import git.shin.animevsub.ui.theme.DarkCard
-import git.shin.animevsub.ui.theme.isChristmasThemeActive
+import git.shin.animevsub.ui.theme.isHolidayThemeActive
 import git.shin.animevsub.ui.theme.TextGrey
 
 @Composable
@@ -26,8 +26,8 @@ fun Badge(
     modifier = modifier
       .background(DarkCard, RoundedCornerShape(4.dp))
       .then(
-        if (isChristmasThemeActive()) {
-          Modifier.border(1.dp, ChristmasGold.copy(alpha = 0.3f), RoundedCornerShape(4.dp))
+        if (isHolidayThemeActive()) {
+          Modifier.border(1.dp, HolidayGoldAccent.copy(alpha = 0.3f), RoundedCornerShape(4.dp))
         } else {
           Modifier
         }
@@ -36,7 +36,7 @@ fun Badge(
   ) {
     Text(
       text = text,
-      color = if (isChristmasThemeActive()) ChristmasGold else TextGrey,
+      color = if (isHolidayThemeActive()) HolidayGoldAccent else TextGrey,
       fontSize = 11.sp,
       style = textStyle
     )

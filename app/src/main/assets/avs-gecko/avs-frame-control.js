@@ -8,6 +8,11 @@
 // its media state.
 (function () {
   if (window.__avsFrameControlInstalled) return;
+  try {
+    var __avsArmed = /[?#&]avs_capture=(?:1|live|render|pv|bypass)(?:&|$)/;
+    if (!__avsArmed.test(String(location.href || "")) &&
+      !__avsArmed.test(String(document.referrer || ""))) return;
+  } catch (e) {}
   window.__avsFrameControlInstalled = true;
 
   function pickVideo() {

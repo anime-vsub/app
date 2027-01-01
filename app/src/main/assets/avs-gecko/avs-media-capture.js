@@ -9,7 +9,19 @@
 // even when the page fails to render.
 (function () {
   if (window.__avsMediaCaptureInstalled) return;
+  try {
+    var __avsArmed = /[?#&]avs_capture=(?:1|live|render|pv|bypass)(?:&|$)/;
+    if (!__avsArmed.test(String(location.href || "")) &&
+      !__avsArmed.test(String(document.referrer || ""))) return;
+  } catch (e) {}
   window.__avsMediaCaptureInstalled = true;
+
+  var liveCapture = false;
+  try {
+    var __liveMark = /[?#&]avs_capture=live(?:&|$)/;
+    liveCapture = __liveMark.test(String(location.href || "")) ||
+      __liveMark.test(String(document.referrer || ""));
+  } catch (e) {}
 
   var cap = {
     totalBytes: 0,
@@ -226,6 +238,16 @@
     return null;
   }
 
+  function bytesToBase64(u8) {
+    var binary = "";
+    var chunk = 0x8000;
+    for (var i = 0; i < u8.length; i += chunk) {
+      var part = u8.subarray(i, Math.min(u8.length, i + chunk));
+      binary += String.fromCharCode.apply(null, part);
+    }
+    return btoa(binary);
+  }
+
   function sendChunk(meta, u8) {
     var target = sender();
     if (!target) return false;
@@ -238,10 +260,23 @@
       out[2] = (headLen >> 16) & 255;
       out[3] = (headLen >> 24) & 255;
       for (var i = 0; i < headLen; i++) {
-        out[4 + i] = head.charCodeAt(i) & 127;
+        out[4 + i] = head.charCodeAt(i) & 255;
       }
       out.set(u8, 4 + headLen);
-      target.postMessage(out.buffer);
+      // The page/isolated-world boundary does not reliably clone ArrayBuffers
+      // in Gecko, so ship binary chunks as base64 inside plain strings (the
+      // same transport already used by reports and segment-bridge requests).
+      var b64 = bytesToBase64(out);
+      var id = "b" + Date.now() + "_" + cap.sent + "_" + Math.floor(Math.random() * 1e6);
+      var chunkSize = 60000;
+      var total = Math.max(1, Math.ceil(b64.length / chunkSize));
+      for (var seq = 0; seq < total; seq++) {
+        var from = seq * chunkSize;
+        var part = b64.slice(from, Math.min(b64.length, from + chunkSize));
+        target.postMessage(
+          "AVS_BUF " + JSON.stringify({ id: id, seq: seq, total: total, b64: part })
+        );
+      }
       cap.sent++;
       return true;
     } catch (e) {
@@ -369,6 +404,125 @@
     }
   }
 
+  // ------------------------------------------------------------------
+  // Live capture virtual playback.
+  //
+  // The hidden capture session exists only to make the provider page fetch
+  // and unwrap its own segments; the real decoding/playback happens in
+  // ExoPlayer inside the app. Letting the hidden page's <video> decode too
+  // causes hardware decoder contention and hits a Gecko MediaCodec bug
+  // ("data larger than capacity") on large 1080p key frames, after which
+  // JW Player resets the MediaSource and the capture stops. Keep the real
+  // MSE/SourceBuffer pipeline (so JW still fetches and appends segments),
+  // but emulate the media element's playback clock so Gecko never starts a
+  // decoder.
+  // ------------------------------------------------------------------
+  function mediaDurationSec(el, st) {
+    try {
+      var d = el.duration;
+      if (isFinite(d) && d > 0) return d;
+    } catch (e) {}
+    if (cap.timelineTotal > 0) return cap.timelineTotal;
+    return NaN;
+  }
+
+  function vstate(el) {
+    if (!el.__avsVirtual) {
+      el.__avsVirtual = {
+        time: 0,
+        paused: true,
+        ended: false,
+        started: false,
+        timer: 0,
+        lastTick: 0,
+        rate: 1,
+        canplaySent: false
+      };
+    }
+    return el.__avsVirtual;
+  }
+
+  function stopVTimer(st) {
+    if (st.timer) {
+      try { clearInterval(st.timer); } catch (e) {}
+      st.timer = 0;
+    }
+  }
+
+  function vdispatch(el, name) {
+    try { el.dispatchEvent(new Event(name)); } catch (e) {}
+  }
+
+  function mediaBufferedEnd(el, at) {
+    try {
+      var b = el.buffered;
+      if (!b || !b.length) return -1;
+      for (var i = 0; i < b.length; i++) {
+        var start = b.start(i);
+        var end = b.end(i);
+        if (end <= at - 0.25) continue;
+        if (start <= at + 0.5) return end;
+      }
+      return -1;
+    } catch (e) {
+      return -1;
+    }
+  }
+
+  function vtick(el) {
+    var st = vstate(el);
+    var now = performance.now();
+    var dt = st.lastTick ? Math.min(1.5, (now - st.lastTick) / 1000) : 0;
+    st.lastTick = now;
+    if (st.paused || st.ended || dt <= 0) return;
+    var dur = mediaDurationSec(el, st);
+    var next = st.time + dt * st.rate;
+    // Never let the virtual clock run past what the page's own MSE pipeline
+    // has actually buffered. hls.js decides which fragments to fetch from
+    // currentTime and buffered; if the clock races ahead of the pipeline the
+    // page skips fragments ExoPlayer still needs, or seeks away from them.
+    var bufferedEnd = mediaBufferedEnd(el, st.time);
+    if (bufferedEnd >= 0 && next > bufferedEnd) {
+      next = Math.max(st.time, bufferedEnd);
+    } else if (bufferedEnd < 0 && el.readyState < 2) {
+      return;
+    }
+    if (isFinite(dur) && dur > 0 && next >= dur) {
+      next = dur;
+      st.ended = true;
+      st.paused = true;
+      stopVTimer(st);
+    }
+    if (next === st.time && !st.ended) {
+      // Buffer underrun: keep the element logically "playing" so hls.js and
+      // the watchdog keep loading; just don't advance the clock.
+      try { el.dispatchEvent(new Event("timeupdate")); } catch (e) {}
+      return;
+    }
+    st.time = next;
+    try { el.dispatchEvent(new Event("timeupdate")); } catch (e) {}
+    if (st.ended) {
+      try { el.dispatchEvent(new Event("ended")); } catch (e) {}
+    }
+  }
+
+  function startVTimer(el, st) {
+    if (st.timer) return;
+    st.lastTick = performance.now();
+    st.timer = setInterval(function () { vtick(el); }, 250);
+  }
+
+  function resetVirtual(el) {
+    var st = vstate(el);
+    stopVTimer(st);
+    st.time = 0;
+    st.paused = true;
+    st.ended = false;
+    st.started = false;
+    st.lastTick = 0;
+    st.canplaySent = false;
+  }
+
   function registerElement(el, tag) {
     if (!el || el.__avsElement) return el && el.__avsElement;
     var entry = {
@@ -387,6 +541,13 @@
       return null;
     }
     cap.elements.push(entry);
+    if (liveCapture) {
+      try {
+        el.autoplay = false;
+        el.removeAttribute("autoplay");
+      } catch (e) {}
+      vstate(el);
+    }
     var events = [
       "loadedmetadata", "loadeddata", "canplay", "canplaythrough", "playing",
       "play", "pause", "waiting", "stalled", "suspend", "ended", "error",
@@ -454,6 +615,12 @@
           },
           set: function (value) {
             noteSrc(this, value, "src");
+            if (liveCapture) {
+              try {
+                resetVirtual(this);
+                this.autoplay = false;
+              } catch (e) {}
+            }
             return desc.set.call(this, value);
           }
         });
@@ -466,8 +633,12 @@
       try {
         Element.prototype.setAttribute = function (name, value) {
           try {
-            if (String(name || "").toLowerCase() === "src" && this instanceof HTMLMediaElement) {
+            var attr = String(name || "").toLowerCase();
+            if (attr === "src" && this instanceof HTMLMediaElement) {
               noteSrc(this, value, "setAttribute");
+            }
+            if (liveCapture && attr === "autoplay" && this instanceof HTMLMediaElement) {
+              return undefined;
             }
           } catch (e) {}
           return origSetAttribute.apply(this, arguments);
@@ -485,6 +656,7 @@
             publish("element:load", "n=" + this.__avsElement.loads);
             reportElement(this, "load");
           }
+          if (liveCapture) resetVirtual(this);
         } catch (e) {}
         return origLoad.apply(this, arguments);
       };
@@ -498,8 +670,85 @@
             reportElement(this, "play");
           }
         } catch (e) {}
+        if (liveCapture) {
+          var el = this;
+          var st = vstate(el);
+          try { el.muted = true; } catch (e) {}
+          if (st.ended) {
+            st.time = 0;
+            st.ended = false;
+          }
+          st.paused = false;
+          st.started = true;
+          st.lastTick = performance.now();
+          startVTimer(el, st);
+          Promise.resolve().then(function () {
+            if (!st.paused) vdispatch(el, "play");
+          });
+          return Promise.resolve();
+        }
         return origPlay.apply(this, arguments);
       };
+    }
+    var origPause = proto.pause;
+    if (typeof origPause === "function") {
+      proto.pause = function () {
+        if (liveCapture) {
+          var el = this;
+          var st = vstate(el);
+          if (!st.paused) {
+            st.paused = true;
+            Promise.resolve().then(function () { vdispatch(el, "pause"); });
+          }
+          return undefined;
+        }
+        return origPause.apply(this, arguments);
+      };
+    }
+    if (liveCapture) {
+      try {
+        var autoplayDesc = Object.getOwnPropertyDescriptor(proto, "autoplay");
+        if (autoplayDesc && autoplayDesc.get && autoplayDesc.set) {
+          Object.defineProperty(proto, "autoplay", {
+            configurable: true,
+            enumerable: autoplayDesc.enumerable,
+            get: function () {
+              return false;
+            },
+            set: function () {
+              try {
+                this.removeAttribute("autoplay");
+              } catch (e) {}
+            }
+          });
+        }
+      } catch (e) {
+        cap.errors.push("autoplayHook " + String(e));
+      }
+      try {
+        var pausedDesc = Object.getOwnPropertyDescriptor(proto, "paused");
+        if (pausedDesc && pausedDesc.get) {
+          Object.defineProperty(proto, "paused", {
+            configurable: true,
+            enumerable: pausedDesc.enumerable,
+            get: function () {
+              return vstate(this).paused;
+            }
+          });
+        }
+        var endedDesc = Object.getOwnPropertyDescriptor(proto, "ended");
+        if (endedDesc && endedDesc.get) {
+          Object.defineProperty(proto, "ended", {
+            configurable: true,
+            enumerable: endedDesc.enumerable,
+            get: function () {
+              return vstate(this).ended;
+            }
+          });
+        }
+      } catch (e) {
+        cap.errors.push("virtualProps " + String(e));
+      }
     }
     var timeDesc = Object.getOwnPropertyDescriptor(proto, "currentTime");
     if (timeDesc && timeDesc.set && timeDesc.get) {
@@ -508,9 +757,34 @@
           configurable: true,
           enumerable: timeDesc.enumerable,
           get: function () {
+            if (liveCapture) return vstate(this).time;
             return timeDesc.get.call(this);
           },
           set: function (value) {
+            if (liveCapture) {
+              var el = this;
+              var st = vstate(el);
+              var target = Number(value);
+              if (!isFinite(target) || target < 0) target = 0;
+              var dur = mediaDurationSec(el, st);
+              if (isFinite(dur) && dur > 0 && target > dur) target = dur;
+              st.time = target;
+              st.ended = false;
+              st.lastTick = performance.now();
+              try {
+                if (el.__avsElement) {
+                  el.__avsElement.seeks++;
+                  el.__avsElement.seekTo = Math.round(target * 1000) / 1000;
+                  reportElement(el, "seek");
+                }
+              } catch (e) {}
+              vdispatch(el, "seeking");
+              Promise.resolve().then(function () {
+                vdispatch(el, "seeked");
+                vdispatch(el, "timeupdate");
+              });
+              return;
+            }
             try {
               if (this.__avsElement) {
                 this.__avsElement.seeks++;
@@ -558,15 +832,22 @@
   }
 
   try {
-    document.addEventListener("DOMContentLoaded", function () {
+    function scanExistingMedia() {
       var list = document.querySelectorAll("video,audio");
       for (var i = 0; i < list.length; i++) {
         registerElement(list[i], list[i].tagName.toLowerCase());
       }
+      return list.length;
+    }
+    document.addEventListener("DOMContentLoaded", function () {
+      var count = scanExistingMedia();
       publish("dom", safeUrl(location.href));
       publish("captureStream", String(cap.captureStream));
-      sendReport("dom", { url: safeUrl(location.href), media: list.length, captureStream: !!cap.captureStream });
+      sendReport("dom", { url: safeUrl(location.href), media: count, captureStream: !!cap.captureStream });
     });
+    try {
+      if (document.readyState !== "loading") scanExistingMedia();
+    } catch (e) {}
   } catch (e) {
     // Ignore.
   }
@@ -897,12 +1178,8 @@
   }
 
   function isBridgeHost(url) {
-    try {
-      var u = new URL(String(url), location.href);
-      return /(^|\.)googleusercontent\.com$/i.test(u.hostname);
-    } catch (e) {
-      return String(url || "").indexOf("googleusercontent.com") >= 0;
-    }
+    // GeckoView fetches segments natively; no Kotlin proxy bridge needed.
+    return false;
   }
 
   function bytesToText(u8) {

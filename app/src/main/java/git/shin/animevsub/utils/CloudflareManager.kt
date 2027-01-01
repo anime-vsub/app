@@ -1,21 +1,10 @@
 package git.shin.animevsub.utils
 
 import android.os.Handler
-import android.util.Base64
 import android.os.Looper
+import android.os.SystemClock
+import android.util.Base64
 import android.util.Log
-import android.webkit.ConsoleMessage
-import android.webkit.CookieManager
-import android.webkit.WebChromeClient
-import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
-import android.webkit.WebView
-import android.webkit.WebSettings
-import android.webkit.WebViewClient
-import androidx.webkit.UserAgentMetadata
-import androidx.webkit.WebSettingsCompat
-import androidx.webkit.WebViewCompat
-import androidx.webkit.WebViewFeature
 import git.shin.animevsub.data.remote.api_hidden.RustCore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -34,11 +23,12 @@ import okhttp3.Request
 import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
+import org.mozilla.geckoview.StorageController
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.resume
 
-/** One coherent browser identity (UA, client hints, WebView metadata). */
+/** One coherent browser identity (UA, client hints, Gecko session metadata). */
 data class BrowserProfile(
   val id: String,
   val userAgent: String,
@@ -73,6 +63,15 @@ class CloudflareManager @Inject constructor(
   @param:dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context
 ) {
   companion object {
+    private val GECKO_PROFILE_CLEAR_FLAGS =
+      StorageController.ClearFlags.COOKIES or
+        StorageController.ClearFlags.DOM_STORAGES or
+        StorageController.ClearFlags.SITE_DATA or
+        StorageController.ClearFlags.AUTH_SESSIONS or
+        StorageController.ClearFlags.SITE_SETTINGS or
+        StorageController.ClearFlags.NETWORK_CACHE or
+        StorageController.ClearFlags.IMAGE_CACHE
+
     private fun brandsFor(version: String) = listOf(
       BrowserBrand("Not-A.Brand", "99", "99.0.0.0"),
       BrowserBrand("Google Chrome", version, "$version.0.0.0"),
@@ -112,8 +111,8 @@ class CloudflareManager @Inject constructor(
 
     /**
      * Fresh desktop identities tried in rotation order. The edge marks
-     * each WebView profile/UA environment after a few sessions and then
-     * answers seg-keys with static decoys, so the app wipes the WebView
+     * each Gecko profile/UA environment after a few sessions and then
+     * answers seg-keys with static decoys, so the app wipes the Gecko
      * profile and switches to the next unused UA whenever validation
      * rejects a session.
      */
@@ -141,40 +140,15 @@ class CloudflareManager @Inject constructor(
     private const val KEY_PROFILE_INDEX = "profile_index"
     private const val UA_PROFILE_VERSION = 4
 
+    /** Cold-start Gecko extension install can take several seconds. */
+    private const val EXTENSION_READY_TIMEOUT_MS = 20_000L
+
     @Volatile
     private var instance: CloudflareManager? = null
 
     fun getCurrentUserAgent(): String = instance?.currentUserAgent() ?: DEFAULT_USER_AGENT
 
     fun profileForUserAgent(ua: String?): BrowserProfile? = PROFILES.firstOrNull { it.userAgent == ua }
-
-    /**
-     * Apply the selected browser identity and matching
-     * `navigator.userAgentData` metadata to a WebView. Android WebView
-     * otherwise advertises the "Android WebView" brand and mobile
-     * hints, which makes the player edge answer every seg-key request
-     * with a static decoy body even when the proof is valid.
-     */
-    fun applyChromeUserAgent(context: android.content.Context, settings: WebSettings, ua: String) {
-      val profile = profileForUserAgent(ua) ?: PROFILES[0]
-      settings.userAgentString = profile.userAgent
-      val brandList = profile.brands.map { brand ->
-        UserAgentMetadata.BrandVersion.Builder()
-          .setBrand(brand.brand)
-          .setMajorVersion(brand.major)
-          .setFullVersion(brand.fullVersion)
-          .build()
-      }
-      val metadataBuilder = UserAgentMetadata.Builder()
-        .setBrandVersionList(brandList)
-        .setFullVersion(profile.fullVersion)
-        .setMobile(profile.mobile)
-        .setPlatform(profile.platform)
-        .setPlatformVersion(profile.platformVersion)
-        .setArchitecture(profile.architecture)
-      if (profile.model.isNotEmpty()) metadataBuilder.setModel(profile.model)
-      runCatching { WebSettingsCompat.setUserAgentMetadata(settings, metadataBuilder.build()) }
-    }
   }
 
   private val _bypassUrl = MutableStateFlow<String?>(null)
@@ -188,6 +162,8 @@ class CloudflareManager @Inject constructor(
 
   init {
     instance = this
+    runCatching { GeckoCookieStore.init(context) }
+    runCatching { RustCore.init(context) }
     // Restore the persisted browser profile so a clearance cookie and
     // rendered session stay coherent across process restarts.
     runCatching {
@@ -204,11 +180,11 @@ class CloudflareManager @Inject constructor(
         .apply()
       if (profileChanged) {
         prefs.edit().remove(KEY_CLIENT_ENV).apply()
-        // Clearance cookies and WebView storage are bound to the old
+        // Clearance cookies and browser storage are bound to the old
         // User-Agent/profile, so drop all of them together with the
         // cached environment fingerprint.
         Handler(Looper.getMainLooper()).post {
-          clearWebViewStorage()
+          clearBrowserStorage()
         }
       }
     }
@@ -222,95 +198,14 @@ class CloudflareManager @Inject constructor(
   fun clientHintsForUserAgent(ua: String? = null): Map<String, String> = (profileForUserAgent(ua ?: currentProfile().userAgent) ?: currentProfile()).clientHints()
 
   /**
-   * Shared visibility/focus/layout shim injected at document start into
-   * every headless WebView. The provider edge only serves the playlist
-   * when the player reports a visible, focused document with a non-zero
-   * layout, which an uncomposed WebView never does.
-   */
-  private val visibilityShim: String? by lazy {
-    runCatching {
-      context.assets.open("avs-visibility-shim.js").bufferedReader().use { it.readText() }
-    }.getOrNull()
-  }
-
-  /**
-   * Media capture hook injected at document start so it wraps the page's
-   * MediaSource/SourceBuffer before hls.js creates them. The hook tees the
-   * decrypted chunks the page itself appends after its own key handling.
-   */
-  private val mediaCaptureShim: String? by lazy {
-    runCatching {
-      context.assets.open("avs-media-capture.js").bufferedReader().use { it.readText() }
-    }.getOrNull()
-  }
-
-  /**
-   * postMessage bridge for a cross-origin player iframe: the wrapper on the
-   * site origin cannot reach into the frame document, so the frame reports
-   * its media state and accepts play/seek commands over the message channel.
-   */
-  private val frameControlShim: String? by lazy {
-    runCatching {
-      context.assets.open("avs-frame-control.js").bufferedReader().use { it.readText() }
-    }.getOrNull()
-  }
-
-  internal fun installFrameControlShim(webView: WebView) {
-    val shim = frameControlShim ?: return
-    if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
-    runCatching { WebViewCompat.addDocumentStartJavaScript(webView, shim, setOf("*")) }
-  }
-
-  /**
-   * Console guard injected at document start so the page's anti-debug
-   * script cannot trap object getters/toString or measure slow WebView
-   * console table formatting.
-   */
-  private val consoleGuardShim: String? by lazy {
-    runCatching {
-      context.assets.open("avs-console-guard.js").bufferedReader().use { it.readText() }
-    }.getOrNull()
-  }
-
-  /**
-   * Register the visibility shim as a document-start script so it runs
-   * before the player loader and cannot be observed by page-level checks.
-   */
-  internal fun installVisibilityShim(webView: WebView) {
-    val shim = visibilityShim ?: return
-    if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
-    runCatching { WebViewCompat.addDocumentStartJavaScript(webView, shim, setOf("*")) }
-  }
-
-  /** Register the anti-debug console guard before any page script runs. */
-  internal fun installConsoleGuard(webView: WebView) {
-    val shim = consoleGuardShim ?: return
-    if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
-    runCatching { WebViewCompat.addDocumentStartJavaScript(webView, shim, setOf("*")) }
-  }
-
-  /** Register the MSE capture hook in every frame of [webView]. */
-  internal fun installMediaCaptureShim(webView: WebView) {
-    val shim = mediaCaptureShim ?: return
-    if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
-    runCatching { WebViewCompat.addDocumentStartJavaScript(webView, shim, setOf("*")) }
-  }
-
-  /**
-   * Build a self-contained evaluateJavascript wrapper that runs the shared
-   * capture agent against the rendered player frame (same-origin iframe if
-   * present, otherwise the top document), initializes it with the shared
-   * profile, and returns the result of [call].
+   * Build a self-contained JS invocation that runs the shared capture agent
+   * against the current document, initializes it with the shared profile, and
+   * returns the result of [call]. The owner selects the target Gecko frame
+   * (top document or player iframe) before evaluating the script.
    */
   internal fun buildAgentCallScript(call: String, useIframe: Boolean = false): String? {
     val profile = RustCore.captureProfile() ?: return null
     val agent = RustCore.captureAgentScript() ?: return null
-    // Register the shared agent factory in the top-level document once.
-    // For live capture the provider globals and fetch session live in
-    // the rendered player iframe; create the same agent against that
-    // window and dispatch the action there. Keeping the factory in the
-    // top document avoids eval and page CSP restrictions inside the
-    // player frame.
     val target = if (useIframe) {
       "var w=window;" +
         "try{var __fr=document.querySelector('iframe');" +
@@ -320,25 +215,51 @@ class CloudflareManager @Inject constructor(
     } else {
       "var w=window;"
     }
+    // The native capture agent bundled in libavs_core.so predates
+    // `_avsKeyWrapArm` wiring in fetchViaPageXhr. Patch it on the live
+    // window so seg-key XHRs get the loader's `X-Seg-Proof` header and
+    // response unwrapping; without this the edge answers with decoy keys.
+    val armPatch =
+      "try{if(w.__avsPageAgent&&!w.__avsPageAgent.__avsArmPatched&&" +
+        "typeof w._avsKeyWrapArm==='function'){" +
+        "var __a=w.__avsPageAgent,__orig=__a.fetchViaPageXhr;" +
+        "__a.__avsArmPatched=true;" +
+        "if(typeof __orig==='function'){" +
+        "__a.fetchViaPageXhr=function(spec){" +
+        "var __X=w.XMLHttpRequest," +
+        "__restore=function(){try{w.XMLHttpRequest=__X;}catch(e){}};" +
+        "if(!__X)return __orig.call(__a,spec);" +
+        "function __AX(){var x=new __X(),u='',o=x.open,s=x.send,h={},sh=x.setRequestHeader;" +
+        "try{x.setRequestHeader=function(k,v){try{h[String(k)]=String(v).slice(0,90);}catch(e){}return sh.apply(x,arguments);};}catch(e){}" +
+        "x.open=function(m,url){try{u=String(url||'');}catch(e){}return o.apply(x,arguments);};" +
+        "x.send=function(){try{w.__avsArmCount=(w.__avsArmCount||0)+1;" +
+        "if(u&&!x._avsKwArmed&&typeof w._avsKeyWrapArm==='function')" +
+        "w._avsKeyWrapArm(x,u);w.__avsLastHeaders=h;}catch(e){w.__avsArmErr=String(e);}" +
+        "return s.apply(x,arguments);};" +
+        "return x;}" +
+        "try{w.XMLHttpRequest=__AX;}catch(e){return __orig.call(__a,spec);}" +
+        "var __p;try{__p=__orig.call(__a,spec);}catch(e){__restore();throw e;}" +
+        "if(__p&&typeof __p.then==='function')return __p.then(" +
+        "function(r){__restore();return r;},function(e){__restore();throw e;});" +
+        "__restore();return __p;};}}}catch(e){}"
     return "(function(){" +
       "try{if(!window.__avsCreatePageAgent){$agent}}catch(e){return JSON.stringify({__error:String(e)});}" +
       target +
       "try{w.__avsProfile=$profile;" +
       "if(w.__avsPageAgent&&w.__avsPageAgent.init)w.__avsPageAgent.init({profile:w.__avsProfile});}" +
       "catch(e){return JSON.stringify({__error:String(e)});}" +
+      armPatch +
       "try{$call}catch(e){return JSON.stringify({__error:String(e)});}})()"
   }
 
-  internal suspend fun evalWebView(webView: WebView, script: String, timeoutMs: Long = 2500): String? = withTimeoutOrNull(timeoutMs) {
-    suspendCancellableCoroutine<String?> { continuation ->
-      try {
-        webView.evaluateJavascript(script) { raw ->
-          if (continuation.isActive) continuation.resume(unquoteJson(raw))
-        }
-      } catch (e: Exception) {
-        if (continuation.isActive) continuation.resume(null)
-      }
-    }
+  private fun withBaseHref(html: String, baseUrl: String?): String {
+    if (baseUrl.isNullOrBlank()) return html
+    val href = if (baseUrl.endsWith("/")) baseUrl else "$baseUrl/"
+    val escaped = href.replace("&", "&amp;").replace("\"", "&quot;")
+    val tag = "<base href=\"$escaped\">"
+    val match = Regex("(?i)<head\\b[^>]*>").find(html) ?: return tag + html
+    val insertAt = match.range.last + 1
+    return html.substring(0, insertAt) + tag + html.substring(insertAt)
   }
 
   private val mutex = Mutex()
@@ -355,7 +276,7 @@ class CloudflareManager @Inject constructor(
   }
 
   /**
-   * Skip the headless attempt and show the interactive WebView immediately.
+   * Skip the headless attempt and show the interactive Gecko browser immediately.
    * Used when a hidden capture iframe reports a Cloudflare challenge that
    * requires the user to solve a captcha.
    */
@@ -395,80 +316,40 @@ class CloudflareManager @Inject constructor(
       "var __r=w.__avsPageAgent.probeMarkers({profile:w.__avsProfile}); " +
         "return Boolean(__r&&__r.challenge);"
     ) ?: return@withContext false
-    val deferred = CompletableDeferred<Boolean>()
-    val handler = Handler(Looper.getMainLooper())
-
-    // Player mới có lớp chống DevTools: WebView debuggable (mặc định
-    // ở debug build) khiến init.js đánh dấu phiên bất hợp lệ và
-    // seg-key từ chối. Tắt debugging cho mọi WebView headless.
-    WebView.setWebContentsDebuggingEnabled(false)
-    val webView = WebView(context).apply {
-      settings.javaScriptEnabled = true
-      settings.domStorageEnabled = true
-      applyChromeUserAgent(context, settings, currentUserAgent())
-
-      webViewClient = object : WebViewClient() {
-        private var checkJob: Runnable? = null
-
-        override fun onPageFinished(view: WebView?, url: String?) {
-          super.onPageFinished(view, url)
-          scheduleCheck(view)
+    val session = GeckoHeadlessSession(
+      context,
+      ""
+    )
+    try {
+      val ready = CompletableDeferred<Boolean>()
+      session.start { ok -> ready.complete(ok) }
+      if (withTimeoutOrNull(EXTENSION_READY_TIMEOUT_MS) { ready.await() } != true) return@withContext false
+      session.loadUri(GeckoCaptureExtension.markCaptureFragment(url, "bypass"))
+      val deadline = SystemClock.uptimeMillis() + 15_000
+      session.awaitPageStop(12_000)
+      var result = false
+      while (SystemClock.uptimeMillis() < deadline) {
+        delay(2_000)
+        if (SystemClock.uptimeMillis() >= deadline) break
+        val raw = session.eval(checkJs, 2_500, topFrame = true)
+        if (raw == "false") {
+          result = true
+          break
         }
-
-        private fun scheduleCheck(view: WebView?) {
-          checkJob?.let { handler.removeCallbacks(it) }
-          val runnable = object : Runnable {
-            override fun run() {
-              // Shared profile markers also cover hard edge blocks (error
-              // 1020): keep waiting so the attempt times out instead of
-              // falsely succeeding, then startBypass falls back to the
-              // visible dialog.
-              view?.evaluateJavascript(checkJs) { result ->
-                if (result == "false") {
-                  deferred.complete(true)
-                } else {
-                  // Still challenging, wait more or it might be stuck
-                  handler.postDelayed(this, 2000)
-                }
-              }
-            }
-          }
-          checkJob = runnable
-          handler.postDelayed(runnable, 2000)
-        }
-
-        override fun shouldOverrideUrlLoading(
-          view: WebView?,
-          request: WebResourceRequest?
-        ): Boolean = false
       }
-    }
-
-    webView.loadUrl(url)
-
-    // Timeout for headless
-    handler.postDelayed({
-      if (!deferred.isCompleted) {
-        deferred.complete(false)
-      }
-    }, 15000)
-
-    val result = try {
-      deferred.await()
+      result
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
-      print(e)
+      Log.w("AvsCore", "headless bypass failed: ${e.message}")
       false
     } finally {
-      webView.stopLoading()
-      webView.destroy()
+      session.close()
     }
-    result
   }
 
   /**
-   * Load [url] in a headless WebView and harvest the rendered
+   * Load [url] in a headless Gecko session and harvest the rendered
    * document plus the player's pv/sk/kw globals. Last-resort
    * fallback for the player page fetch: when neither the
    * impersonating client nor OkHttp can get past the edge (403),
@@ -476,20 +357,29 @@ class CloudflareManager @Inject constructor(
    * extension's tab harvest. Returns null on timeout/challenge.
    */
   suspend fun loadRenderedPlayer(url: String): RenderedPlayer? = withContext(Dispatchers.Main) {
-    val deferred = CompletableDeferred<RenderedPlayer?>()
-    val handler = Handler(Looper.getMainLooper())
-    WebView.setWebContentsDebuggingEnabled(false)
-
-    // The player document renders inside a same-origin wrapper without a
+    // The player document renders inside a local wrapper without a
     // cf_clearance cookie; do not send the user through a visible bypass
     // dialog unless the rendered document actually shows a challenge.
     val playerHost = runCatching { java.net.URL(url).host }.getOrNull()
 
-    val probeJs = buildAgentCallScript(
-      // The player document exposes its globals in the frame that hosts it,
-      // and `loadUrl` renders it top-level where the edge answers
-      // "Video chỉ có thể phát trong iframe". Read the embedded frame when
-      // the wrapper page is driving the render.
+    val anchorRequestUrl = playerHost?.let { "https://$it/__avs_anchor__" }
+    val anchorLoadUrl = anchorRequestUrl?.let {
+      GeckoCaptureExtension.markCaptureFragment(it, "render")
+    }
+    val framedUrl = GeckoCaptureExtension.markCaptureFragment(url, "render")
+    val wrapperHtml = if (anchorRequestUrl != null) {
+      "<!doctype html><html><head><meta charset=\"utf-8\">" +
+        "<style>html,body{margin:0;height:100%;background:#000}" +
+        "iframe{border:0;width:100%;height:100%}</style></head><body>" +
+        "<iframe id=\"avsFrame\" allow=\"autoplay; fullscreen\" " +
+        "src=\"" + framedUrl.replace("\"", "&quot;") + "\"></iframe>" +
+        "<script>window.__avsFrame=document.getElementById('avsFrame');" +
+        "window.__avsAnchorWrapper=true;</script>" +
+        "</body></html>"
+    } else {
+      null
+    }
+    val probeCall =
       "var __w=w;try{if(w.__avsFrame&&w.__avsFrame.contentWindow)__w=w.__avsFrame.contentWindow;}catch(e){}" +
         "var __r=null;try{__r=__w.__avsPageAgent.probeMarkers({profile:__w.__avsProfile});}catch(e){}" +
         "var __kw='';try{__kw=String(__w._avsKw||'');}catch(e){}" +
@@ -498,164 +388,77 @@ class CloudflareManager @Inject constructor(
         "agent:!!__w.__avsPageAgent," +
         "kw:__kw," +
         "ready:String(__w.document.readyState)});"
-    ) ?: return@withContext null
-    val harvestJs = buildAgentCallScript(
+    val harvestCall =
       "var __w=w;try{if(w.__avsFrame&&w.__avsFrame.contentWindow)__w=w.__avsFrame.contentWindow;}catch(e){}" +
         "var __s={};try{__s=__w.__avsPageAgent.readSession({profile:__w.__avsProfile})||{};}catch(e){}" +
         "var __kw=__s.kw||'';try{if(!__kw)__kw=String(__w._avsKw||'');}catch(e){}" +
         "var __kt=__s.kwT||'';try{if(!__kt)__kt=__w._avsKwT||'';}catch(e){}" +
         "var __html='';try{__html=__w.document.documentElement.outerHTML;}catch(e){}" +
-        "return JSON.stringify([__html,__s.pv||'',__s.sk||'',__kw,__kt]);"
-    ) ?: return@withContext null
+        "var __ua='';try{__ua=String(__w.navigator.userAgent||'');}catch(e){}" +
+        "return JSON.stringify([__html,__s.pv||'',__s.sk||'',__kw,__kt,__ua]);"
 
-    val anchorUrl = playerHost?.let { "https://$it/__avs_anchor__" }
-    val wrapperHtml = if (anchorUrl != null) {
-      "<!doctype html><html><head><meta charset=\"utf-8\">" +
-        "<style>html,body{margin:0;height:100%;background:#000}" +
-        "iframe{border:0;width:100%;height:100%}</style></head><body>" +
-        "<iframe id=\"avsFrame\" allow=\"autoplay; fullscreen\" " +
-        "src=\"" + url.replace("\"", "&quot;") + "\"></iframe>" +
-        "<script>window.__avsFrame=document.getElementById('avsFrame');</script>" +
-        "</body></html>"
-    } else {
-      null
-    }
-    val webView = WebView(context).apply {
-      settings.javaScriptEnabled = true
-      settings.domStorageEnabled = true
-      settings.mediaPlaybackRequiresUserGesture = false
-      applyChromeUserAgent(context, settings, currentUserAgent())
-      CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-      installVisibilityShim(this)
-      webChromeClient = object : WebChromeClient() {
-        override fun onConsoleMessage(msg: ConsoleMessage?): Boolean {
-          val text = msg?.message().orEmpty()
-          if (text.startsWith("AVSDBG ")) {
-            Log.w("AvsCore", text.take(1400))
-          }
-          return true
-        }
-      }
-      webViewClient = object : WebViewClient() {
-        override fun shouldInterceptRequest(
-          view: WebView?,
-          request: WebResourceRequest?
-        ): WebResourceResponse? {
-          val u = request?.url?.toString() ?: return null
-          if (anchorUrl != null && request.isForMainFrame && u == anchorUrl && wrapperHtml != null) {
-            return WebResourceResponse(
-              "text/html",
-              "utf-8",
-              200,
-              "OK",
-              mapOf("Cache-Control" to "no-store"),
-              wrapperHtml.toByteArray(Charsets.UTF_8).inputStream()
-            )
-          }
-          return null
-        }
-
-        override fun onPageFinished(view: WebView?, finishedUrl: String?) {
-          super.onPageFinished(view, finishedUrl)
-          Log.w("AvsCore", "rendered player pageFinished url=${finishedUrl?.take(80)}")
-          scheduleCheck(view)
-        }
-
-        override fun onReceivedHttpError(
-          view: WebView?,
-          request: WebResourceRequest?,
-          errorResponse: WebResourceResponse?
-        ) {
-          super.onReceivedHttpError(view, request, errorResponse)
-          val u = request?.url?.toString().orEmpty()
-          if (u.contains("/player/")) {
-            Log.w(
-              "AvsCore",
-              "rendered player httpError url=${u.take(90)} code=${errorResponse?.statusCode}"
-            )
-          }
-        }
-
-        private fun scheduleCheck(view: WebView?) {
-          if (view == null || deferred.isCompleted) return
-          // Poll until the interstitial is gone. A missing agent must not
-          // stall the loop forever: when the agent failed to install the
-          // page is still readable directly, so harvest it instead.
-          val runnable = object : Runnable {
-            override fun run() {
-              val target = view ?: return
-              if (deferred.isCompleted) return
-              target.evaluateJavascript(probeJs) { raw ->
-                if (deferred.isCompleted) return@evaluateJavascript
-                val state = runCatching { JSONObject(unquoteJson(raw)) }.getOrNull()
-                val challenge = state?.optBoolean("challenge") ?: true
-                val agentReady = state?.optBoolean("agent") ?: false
-                val hasKw = state?.optString("kw").orEmpty().isNotEmpty()
-                if (!challenge) {
-                  harvest(target)
-                } else if (!agentReady && hasKw) {
-                  // No challenge detected and the raw global is present.
-                  harvest(target)
-                } else {
-                  handler.postDelayed(this, 1500)
-                }
-              }
-            }
-          }
-          handler.postDelayed(runnable, 1500)
-        }
-
-        private fun harvest(view: WebView?) {
-          val target = view ?: run { deferred.complete(null); return }
-          target.evaluateJavascript(harvestJs) { result ->
-            val parsed = parseRenderedPlayer(unquoteJson(result), currentUserAgent()) // normalized UA
-            if (parsed == null) {
-              // One retry: the page may still be assembling the loader.
-              handler.postDelayed({
-                if (!deferred.isCompleted) deferred.complete(null)
-              }, 2500)
-            } else if (!deferred.isCompleted) {
-              deferred.complete(parsed)
-            } else {
-              // A late harvest after the timeout: keep the WebView alive
-              // no longer than needed.
-            }
-          }
-        }
-      }
-    }
-
-    // The edge refuses a top-level navigation with "Video chỉ có thể phát
-    // trong iframe" (403): the player document only renders when it is
-    // embedded. Serve a tiny anchor document from the player's own origin
-    // (intercepted locally) and embed the real player in an iframe, which
-    // satisfies both the embed check and the origin's cookie policy so
-    // cf_clearance is attached to the frame's requests.
-    if (anchorUrl != null) {
-      webView.loadUrl(anchorUrl)
-    } else {
-      webView.loadUrl(url)
-    }
-
-    handler.postDelayed({
-      if (!deferred.isCompleted) {
-        Log.w("AvsCore", "loadRenderedPlayer timed out (challenge persists) for $url")
-        deferred.complete(null)
-      }
-    }, 45000)
-
+    var page: GeckoLocalHtmlPage? = null
+    var overrideUrl: String? = null
+    // Render with the active browser profile UA so the page's `_avsKw`
+    // derives under the same UA/client hints we send on seg-key proofs.
+    val session = GeckoHeadlessSession(context, currentUserAgent())
     try {
-      deferred.await()
+      val ready = CompletableDeferred<Boolean>()
+      session.start { ok -> ready.complete(ok) }
+      if (withTimeoutOrNull(EXTENSION_READY_TIMEOUT_MS) { ready.await() } != true) return@withContext null
+      // The edge refuses a top-level navigation with "Video chỉ có thể phát
+      // trong iframe" (403): the player document only renders when it is
+      // embedded. Serve a tiny wrapper on the player origin via the extension
+      // response override so the frame keeps the real origin, cookies and
+      // Referer while the player document stays inside the iframe.
+      if (anchorRequestUrl != null && anchorLoadUrl != null && wrapperHtml != null) {
+        val installed = GeckoCookieStore.awaitPageOverride(anchorRequestUrl, wrapperHtml, 3_000L)
+        if (installed) {
+          overrideUrl = anchorRequestUrl
+          session.loadUri(anchorLoadUrl)
+        } else {
+          val local = GeckoLocalHtmlPage(wrapperHtml)
+          page = local
+          session.loadUri(GeckoCaptureExtension.markCaptureQuery(local.url, "render"))
+        }
+      } else {
+        session.loadUri(framedUrl)
+      }
+
+      val deadline = SystemClock.uptimeMillis() + 45_000
+      var parsed: RenderedPlayer? = null
+      delay(1_500)
+      while (SystemClock.uptimeMillis() < deadline && parsed == null) {
+        val raw = session.evalAdaptive(2_500, preferHost = playerHost) { useIframe ->
+          buildAgentCallScript(probeCall, useIframe = useIframe)
+        }
+        val state = runCatching { JSONObject(unquoteJson(raw)) }.getOrNull()
+        val challenge = state?.optBoolean("challenge") ?: true
+        val agentReady = state?.optBoolean("agent") ?: false
+        val hasKw = state?.optString("kw").orEmpty().isNotEmpty()
+        if (!challenge || (!agentReady && hasKw)) {
+          val result = session.evalAdaptive(2_500, preferHost = playerHost) { useIframe ->
+            buildAgentCallScript(harvestCall, useIframe = useIframe)
+          }
+          val candidate = parseRenderedPlayer(unquoteJson(result), currentUserAgent())
+          if (candidate != null) parsed = candidate else delay(1_500)
+        } else {
+          delay(1_500)
+        }
+      }
+      if (parsed == null) {
+        Log.w("AvsCore", "loadRenderedPlayer timed out (challenge persists) for $url")
+      }
+      parsed
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
+      Log.w("AvsCore", "loadRenderedPlayer failed: ${e.message}")
       null
     } finally {
-      // Drop queued polls before tearing the WebView down, otherwise the
-      // pending runnables call into a destroyed instance.
-      handler.removeCallbacksAndMessages(null)
-      webView.stopLoading()
-      webView.destroy()
+      session.close()
+      page?.close()
+      overrideUrl?.let { GeckoCookieStore.clearPageOverride(it) }
     }
   }
 
@@ -673,12 +476,13 @@ class CloudflareManager @Inject constructor(
         val kwTArray = arr.optJSONArray(4)
         val kwT = kwTArray?.optLong(0)?.takeIf { it > 0 }
         val kwTLoadMs = kwTArray?.optLong(1)?.takeIf { it > 0 }
+        val renderedUa = arr.optString(5).ifBlank { userAgent.orEmpty() }.ifBlank { null }
         RenderedPlayer(
           html = html,
           pv = arr.optString(1).ifEmpty { null },
           sk = arr.optString(2).ifEmpty { null },
           kw = arr.optString(3).ifEmpty { null },
-          userAgent = userAgent?.ifBlank { null },
+          userAgent = renderedUa,
           kwT = kwT,
           kwTLoadMs = kwTLoadMs
         )
@@ -689,74 +493,57 @@ class CloudflareManager @Inject constructor(
   }
 
   fun onBypassCompleted(url: String) {
-    print(url)
     currentDeferred?.complete(true)
   }
 
   /**
-   * Run the player's inline pv script in a headless blank WebView and read
+   * Run the player's inline pv script in a headless blank Gecko page and read
    * the resulting pv/sk globals through the shared capture agent profile.
    */
   suspend fun evaluatePvScript(script: String, timeoutMs: Long = 8000): String? = withContext(Dispatchers.Main) {
     val runJs = buildAgentCallScript(
-      "(function(){try{$script}catch(e){};" +
+      "try{$script}catch(e){};" +
         "var __s=w.__avsPageAgent.readSession({profile:w.__avsProfile});" +
-        "return JSON.stringify([__s.pv||'',__s.sk||'']);})()"
+        "return JSON.stringify([__s.pv||'',__s.sk||'']);"
     ) ?: return@withContext null
-    val deferred = CompletableDeferred<String?>()
-    val handler = Handler(Looper.getMainLooper())
-
-    // Player mới có lớp chống DevTools: WebView debuggable (mặc định
-    // ở debug build) khiến init.js đánh dấu phiên bất hợp lệ và
-    // seg-key từ chối. Tắt debugging cho mọi WebView headless.
-    WebView.setWebContentsDebuggingEnabled(false)
-    val webView = WebView(context).apply {
-      settings.javaScriptEnabled = true
-      settings.domStorageEnabled = true
-      applyChromeUserAgent(context, settings, currentUserAgent())
-      installVisibilityShim(this)
-
-      webViewClient = object : WebViewClient() {
-        override fun onPageFinished(view: WebView?, url: String?) {
-          super.onPageFinished(view, url)
-          view?.evaluateJavascript(runJs) { raw ->
-            if (!deferred.isCompleted) deferred.complete(unquoteJson(raw))
-          }
-        }
-      }
-    }
-
-    val timeoutRunnable = Runnable {
-      if (!deferred.isCompleted) deferred.complete(null)
-    }
-    handler.postDelayed(timeoutRunnable, timeoutMs)
-    webView.loadDataWithBaseURL(null, "<html><body></body></html>", "text/html", "utf-8", null)
-
-    val result = try {
-      deferred.await()
+    val page = GeckoLocalHtmlPage("<html><body></body></html>")
+    val session = GeckoHeadlessSession(context, currentUserAgent())
+    try {
+      val ready = CompletableDeferred<Boolean>()
+      session.start { ok -> ready.complete(ok) }
+      if (withTimeoutOrNull(EXTENSION_READY_TIMEOUT_MS) { ready.await() } != true) return@withContext null
+      session.loadUri(GeckoCaptureExtension.markCaptureQuery(page.url, "pv"))
+      val deadline = SystemClock.uptimeMillis() + timeoutMs
+      if (!session.awaitPageStop(timeoutMs)) return@withContext null
+      val remaining = (deadline - SystemClock.uptimeMillis()).coerceAtLeast(1_000)
+      val raw = session.eval(
+        runJs,
+        remaining,
+        topFrame = true,
+        waitForPortMs = minOf(remaining, 2_000)
+      )
+      unquoteJson(raw)
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
+      Log.w("AvsCore", "evaluatePvScript failed: ${e.message}")
       null
     } finally {
-      handler.removeCallbacks(timeoutRunnable)
-      webView.stopLoading()
-      webView.destroy()
+      session.close()
+      page.close()
     }
-    result
   }
 
   /**
-   * Load the full player HTML into a headless WebView, measure/layout
-   * with a real viewport, then read the pv global produced by the
-   * page's own script through the shared capture profile.
+   * Load the full player HTML into a headless Gecko page, let Gecko lay it out
+   * with a real viewport, then read the pv global produced by the page's own
+   * script through the shared capture profile.
    *
    * Newer player variants derive `pv` from real layout metrics
    * (offsetLeft, offsetHeight, …), so it's only correct when the script
    * runs on a rendered page — a blank page yields offset 0 (even when
    * just evaluating JS into it) and the server returns "Invalid
-   * session". The WebView is laid out manually at 1280x720 because a
-   * WebView not attached to the view hierarchy has no layout.
+   * session". A local loopback document gives Gecko a real layout viewport.
    *
    * @return JSON of form `["pv","sk"]` returned by JS (not format-validated), or null.
    */
@@ -765,64 +552,40 @@ class CloudflareManager @Inject constructor(
     baseUrl: String?,
     timeoutMs: Long = 12_000
   ): String? = withContext(Dispatchers.Main) {
-    val deferred = CompletableDeferred<String?>()
-    val handler = Handler(Looper.getMainLooper())
-
-    // Player mới có lớp chống DevTools: WebView debuggable (mặc định
-    // ở debug build) khiến init.js đánh dấu phiên bất hợp lệ và
-    // seg-key từ chối. Tắt debugging cho mọi WebView headless.
-    WebView.setWebContentsDebuggingEnabled(false)
-    val webView = WebView(context).apply {
-      settings.javaScriptEnabled = true
-      settings.domStorageEnabled = true
-      applyChromeUserAgent(context, settings, currentUserAgent())
-      installVisibilityShim(this)
-    }
-    val widthSpec = android.view.View.MeasureSpec.makeMeasureSpec(1280, android.view.View.MeasureSpec.EXACTLY)
-    val heightSpec = android.view.View.MeasureSpec.makeMeasureSpec(720, android.view.View.MeasureSpec.EXACTLY)
-    webView.measure(widthSpec, heightSpec)
-    webView.layout(0, 0, 1280, 720)
-
     val pvJs = buildAgentCallScript(
       "var __s=w.__avsPageAgent.readSession({profile:w.__avsProfile});" +
         "return __s.pv?JSON.stringify([__s.pv,__s.sk||'']):'';"
     ) ?: return@withContext null
-
-    // Poll ngay từ đầu thay vì chờ onPageFinished: load event của
-    // trang player có thể bị giữ bởi subresource chậm, trong khi
-    // pv đã được script inline gán đồng bộ trong lúc parse.
-    fun pollPv() {
-      if (deferred.isCompleted) return
-      try {
-        webView.evaluateJavascript(pvJs) { raw ->
-          val value = unquoteJson(raw)?.trim().orEmpty()
-          when {
-            value.isNotEmpty() -> if (!deferred.isCompleted) deferred.complete(value)
-            !deferred.isCompleted -> handler.postDelayed({ pollPv() }, 500)
-          }
-        }
-      } catch (e: Exception) {
-        if (!deferred.isCompleted) deferred.complete(null)
-      }
-    }
-
-    val timeoutRunnable = Runnable {
-      if (!deferred.isCompleted) deferred.complete(null)
-    }
-    handler.postDelayed(timeoutRunnable, timeoutMs)
-    webView.loadDataWithBaseURL(baseUrl, html, "text/html", "utf-8", null)
-    pollPv()
-
+    val page = GeckoLocalHtmlPage(withBaseHref(html, baseUrl))
+    val session = GeckoHeadlessSession(context, currentUserAgent())
     try {
-      deferred.await()
+      val ready = CompletableDeferred<Boolean>()
+      session.start { ok -> ready.complete(ok) }
+      if (withTimeoutOrNull(EXTENSION_READY_TIMEOUT_MS) { ready.await() } != true) return@withContext null
+      val deadline = SystemClock.uptimeMillis() + timeoutMs
+      session.loadUri(GeckoCaptureExtension.markCaptureQuery(page.url, "pv"))
+      // Poll right away instead of waiting for page load: the player's inline
+      // script can set pv synchronously while a slow subresource keeps the
+      // load event pending.
+      var result: String? = null
+      while (SystemClock.uptimeMillis() < deadline && result == null) {
+        val raw = session.eval(pvJs, 2_500, topFrame = true)
+        val value = unquoteJson(raw)?.trim().orEmpty()
+        if (value.isNotEmpty()) {
+          result = value
+        } else {
+          delay(500)
+        }
+      }
+      result
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
+      Log.w("AvsCore", "evaluatePvOnRenderedPage failed: ${e.message}")
       null
     } finally {
-      handler.removeCallbacks(timeoutRunnable)
-      webView.stopLoading()
-      webView.destroy()
+      session.close()
+      page.close()
     }
   }
 
@@ -928,10 +691,10 @@ class CloudflareManager @Inject constructor(
   }
 
   /**
-   * Drive the shared capture agent in a rendered player WebView: capture
+   * Drive the shared capture agent in a rendered player Gecko session: capture
    * the live playlist in the rendered session, decrypt it with avs-core,
    * then fetch the seg-key groups through the same page agent. Kotlin only
-   * manages the WebView transport and timeout; provider globals, headers,
+   * manages the Gecko transport and timeout; provider globals, headers,
    * URL patterns and blocking rules come from the shared capture profile.
    */
   /** Parse the live page's _avsKwT = [serverEpoch, loadMs] value. */
@@ -966,174 +729,82 @@ class CloudflareManager @Inject constructor(
     expectedKeys: Int = 0,
     timeoutMs: Long = 60_000
   ): CapturedSegKeys = withContext(Dispatchers.Main) {
-    val profileJson = RustCore.captureProfile()
-    val agentScript = RustCore.captureAgentScript()
-    if (profileJson.isNullOrBlank() || agentScript.isNullOrBlank()) {
+    if (RustCore.captureProfile().isNullOrBlank() || RustCore.captureAgentScript().isNullOrBlank()) {
       Log.w("AvsCore", "capture unavailable: shared capture profile/agent locked")
       return@withContext CapturedSegKeys.EMPTY
     }
 
-    WebView.setWebContentsDebuggingEnabled(false)
-    val webView = WebView(context).apply {
-      settings.javaScriptEnabled = true
-      settings.domStorageEnabled = true
-      applyChromeUserAgent(context, settings, currentUserAgent())
-      // The captured player session must be allowed to start playback and
-      // discover its playlist without a real tap.
-      settings.mediaPlaybackRequiresUserGesture = false
-      // Skip images and use a fresh cache for this short-lived capture
-      // WebView so repeated captures do not grow storage.
-      settings.blockNetworkImage = false
-      settings.cacheMode = android.webkit.WebSettings.LOAD_NO_CACHE
-      installVisibilityShim(this)
-      installMediaCaptureShim(this)
-      webChromeClient = object : WebChromeClient() {
-        override fun onConsoleMessage(msg: ConsoleMessage?): Boolean {
-          val text = msg?.message().orEmpty()
-          if (text.startsWith("AVS_MSE ")) {
-            Log.w("AvsCore", text.take(600))
-          }
-          return true
-        }
-      }
-    }
-    CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
-    val widthSpec = android.view.View.MeasureSpec.makeMeasureSpec(1280, android.view.View.MeasureSpec.EXACTLY)
-    val heightSpec = android.view.View.MeasureSpec.makeMeasureSpec(720, android.view.View.MeasureSpec.EXACTLY)
-    webView.measure(widthSpec, heightSpec)
-    webView.layout(0, 0, 1280, 720)
-
     val capturePlayerHost = playerUrl?.let { runCatching { java.net.URL(it).host }.getOrNull() }
-    val captureAnchorUrl = capturePlayerHost?.let { "https://$it/__avs_anchor__" }
+    val baseHtml = withBaseHref(html, baseUrl)
+    val captureAnchorUrl = if (capturePlayerHost != null && playerUrl != null) {
+      "https://$capturePlayerHost/__avs_anchor__?avs_capture=1"
+    } else {
+      null
+    }
     val captureWrapperHtml = if (captureAnchorUrl != null && playerUrl != null) {
       val safeUrl = playerUrl.replace("&", "&amp;").replace("\"", "%22")
+      val markedUrl = if (safeUrl.contains("#")) {
+        "$safeUrl&avs_capture=1"
+      } else {
+        "$safeUrl#avs_capture=1"
+      }
       "<html><head><meta name=\"viewport\" content=\"width=device-width\"></head>" +
         "<body style=\"margin:0;background:#000\">" +
-        "<iframe id=\"avs-frame\" src=\"$safeUrl\" " +
+        "<iframe id=\"avs-frame\" src=\"$markedUrl\" " +
         "style=\"position:fixed;left:0;top:0;width:1280px;height:720px;border:0\" allowfullscreen></iframe>" +
+        "<script>window.__avsAnchorWrapper=true;</script>" +
         "</body></html>"
     } else {
       null
     }
-
-    var blockedResources = 0
-    val blockedUrls = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
-    fun blockedResponse(url: String): WebResourceResponse {
-      if (blockedUrls.size > 300) blockedUrls.clear()
-      blockedUrls.add(url)
-      return WebResourceResponse(
-        "text/plain",
-        "utf-8",
-        403,
-        "Blocked",
-        mapOf("Cache-Control" to "no-store"),
-        ByteArray(0).inputStream()
-      )
-    }
-    webView.webViewClient = object : WebViewClient() {
-      override fun shouldInterceptRequest(
-        view: WebView?,
-        request: WebResourceRequest?
-      ): WebResourceResponse? {
-        val u = request?.url?.toString() ?: return null
-        if (captureAnchorUrl != null &&
-          request?.isForMainFrame == true &&
-          u == captureAnchorUrl &&
-          captureWrapperHtml != null
-        ) {
-          return WebResourceResponse(
-            "text/html",
-            "utf-8",
-            200,
-            "OK",
-            mapOf("Cache-Control" to "no-store"),
-            captureWrapperHtml.toByteArray(Charsets.UTF_8).inputStream()
-          )
+    var page: GeckoLocalHtmlPage? = null
+    var overrideUrl: String? = null
+    val session = GeckoHeadlessSession(
+      context,
+      "",
+      onText = { text ->
+        if (text.startsWith("AVS_MSE ")) Log.w("AvsCore", text.take(600))
+      }
+    )
+    suspend fun evalCapture(script: String, evalTimeoutMs: Long = 2_500): String? = session.eval(
+      script,
+      evalTimeoutMs,
+      preferHost = capturePlayerHost,
+      topFrame = capturePlayerHost == null
+    )
+    suspend fun evalCaptureCall(call: String, evalTimeoutMs: Long = 2_500): String? = session.evalAdaptive(
+      evalTimeoutMs,
+      preferHost = capturePlayerHost,
+      topFrame = capturePlayerHost == null
+    ) { useIframe -> buildAgentCallScript(call, useIframe = useIframe) }
+    val ready = CompletableDeferred<Boolean>()
+    session.start { ok -> ready.complete(ok) }
+    val started = withTimeoutOrNull(EXTENSION_READY_TIMEOUT_MS) { ready.await() } == true
+    if (started) {
+      // Load the wrapper on the player origin if the extension can intercept
+      // the response; otherwise fall back to loopback HTML. The query marker
+      // tells the extension background to enable capture resource filtering
+      // for this Gecko tab only.
+      var loadedUrl: String? = null
+      if (captureAnchorUrl != null && captureWrapperHtml != null) {
+        val installed = GeckoCookieStore.awaitPageOverride(captureAnchorUrl, captureWrapperHtml, 3_000L)
+        if (installed) {
+          overrideUrl = captureAnchorUrl
+          loadedUrl = captureAnchorUrl
+        } else {
+          page = GeckoLocalHtmlPage(captureWrapperHtml)
+          loadedUrl = page?.url + "?avs_capture=1"
         }
-        val headers = request?.requestHeaders.orEmpty()
-        val accept = headers.entries.firstOrNull {
-          it.key.equals("Accept", ignoreCase = true)
-        }?.value.orEmpty()
-        val dest = headers.entries.firstOrNull {
-          it.key.equals("Sec-Fetch-Dest", ignoreCase = true)
-        }?.value.orEmpty()
-        if (u.contains("/seg-key/") || u.contains("/playlist/")) {
-          val summary = headers.entries
-            .filterNot { it.key.equals("cookie", ignoreCase = true) }
-            .joinToString("; ") { "${it.key}=${it.value.take(120)}" }
-          Log.w(
-            "AvsCore",
-            "capture req ${if (u.contains("/seg-key/")) "seg" else "pl"} " +
-              "cookie=${headers.keys.any { it.equals("Cookie", true) }} $summary"
-          )
-        }
-        if (RustCore.captureShouldBlock(u, accept, dest)) {
-          if (blockedResources < 5) {
-            blockedResources++
-            Log.w("AvsCore", "capture blocked resource url=${u.take(80)}")
-          }
-          return blockedResponse(u)
-        }
-        return null
-      }
-
-      override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
-        super.onPageStarted(view, url, favicon)
-        Log.w("AvsCore", "capture pageStarted url=${url?.take(80)}")
-      }
-
-      override fun onPageFinished(view: WebView?, url: String?) {
-        super.onPageFinished(view, url)
-        Log.w("AvsCore", "capture pageFinished url=${url?.take(80)}")
-      }
-
-      override fun onReceivedError(
-        view: WebView?,
-        request: WebResourceRequest?,
-        error: android.webkit.WebResourceError?
-      ) {
-        super.onReceivedError(view, request, error)
-        // Requests deliberately blocked above surface as ERR_FAILED; they
-        // are expected, so keep them out of the log.
-        val u = request?.url?.toString().orEmpty()
-        if (blockedUrls.remove(u)) return
-        Log.w(
-          "AvsCore",
-          "capture neterr main=${request?.isForMainFrame} url=$u " +
-            "code=${error?.errorCode} desc=${error?.description}"
-        )
-      }
-
-      override fun onReceivedHttpError(
-        view: WebView?,
-        request: WebResourceRequest?,
-        errorResponse: android.webkit.WebResourceResponse?
-      ) {
-        super.onReceivedHttpError(view, request, errorResponse)
-        Log.w(
-          "AvsCore",
-          "capture httperr main=${request?.isForMainFrame} url=${request?.url} " +
-            "status=${errorResponse?.statusCode}"
-        )
-      }
-    }
-
-    if (!playerUrl.isNullOrBlank()) {
-      // Navigate straight to the local same-origin wrapper: the player
-      // iframe renders without a cf_clearance cookie, so requesting the
-      // host clearance here only pops a needless bypass dialog.
-      val anchor = captureAnchorUrl
-      if (anchor != null) {
-        Log.w("AvsCore", "capture loading player iframe anchor=$anchor")
-        webView.loadUrl(anchor)
       } else {
-        webView.loadDataWithBaseURL(baseUrl, html, "text/html", "utf-8", null)
+        page = GeckoLocalHtmlPage(baseHtml)
+        loadedUrl = page?.url + "?avs_capture=1"
       }
-    } else {
-      webView.loadDataWithBaseURL(baseUrl, html, "text/html", "utf-8", null)
+      if (loadedUrl != null) {
+        Log.w("AvsCore", "capture loading player iframe url=$loadedUrl")
+        session.loadUri(loadedUrl)
+      }
     }
-
-    val deadline = android.os.SystemClock.uptimeMillis() + timeoutMs
+    val deadline = if (started) SystemClock.uptimeMillis() + timeoutMs else 0L
     var fetchStarted = false
     var captureProcessed = false
     var diagStarted = false
@@ -1153,8 +824,7 @@ class CloudflareManager @Inject constructor(
         if (playlistPayload == null) {
           val call = "var __r=w.__avsPageAgent.capturePlaylist({profile:w.__avsProfile, timeoutMs:$timeoutMs});" +
             "return JSON.stringify(__r||{});"
-          val js = buildAgentCallScript(call, useIframe = true) ?: break
-          val raw = evalWebView(webView, js, 2500)
+          val raw = evalCaptureCall(call, 2500)
           val obj = raw?.takeIf { it.isNotBlank() }?.let { runCatching { JSONObject(it) }.getOrNull() }
           if (obj == null) {
             delay(700)
@@ -1222,14 +892,17 @@ class CloudflareManager @Inject constructor(
             Log.w("AvsCore", "capture no seg-key slots")
             break
           }
-          val envProbe = evalWebView(
-            webView,
+          val envProbe = evalCapture(
             "JSON.stringify({ua:navigator.userAgent,plat:navigator.platform," +
               "uad:navigator.userAgentData?{brands:navigator.userAgentData.brands," +
               "platform:navigator.userAgentData.platform,mobile:navigator.userAgentData.mobile}:null," +
               "mtp:navigator.maxTouchPoints,wd:navigator.webdriver,ch:typeof window.chrome," +
               "vendor:navigator.vendor,screen:[screen.width,screen.height,devicePixelRatio]," +
-              "lang:navigator.language,cores:navigator.hardwareConcurrency})",
+              "lang:navigator.language,cores:navigator.hardwareConcurrency," +
+              "arm:typeof window._avsKeyWrapArm,kwT:typeof window._avsKwT," +
+              "keys:Object.keys(window).filter(function(k){return k.indexOf('_avs')===0;})," +
+              "armCount:window.__avsArmCount||0,armErr:window.__avsArmErr||''," +
+              "lastHeaders:window.__avsLastHeaders||null})",
             2500
           )
           Log.w("AvsCore", "capture env $envProbe")
@@ -1259,31 +932,65 @@ class CloudflareManager @Inject constructor(
             "DIAG proof0 b3=${proofData.firstOrNull()?.b3} " +
               "half1Len=${proofData.firstOrNull()?.half1?.length} segIdLen=${slots.firstOrNull()?.segId?.length}"
           )
-          val envForKeys = envHash ?: currentClientEnv()
           val items = JSONArray()
-          slots.forEachIndexed { index, slot ->
-            val item = JSONObject().put("url", slot.uri)
-            val proof = proofData.getOrNull(index)
-            if (proof != null && proof.proof.isNotEmpty()) item.put("proof", proof.proof)
-            if (!envForKeys.isNullOrBlank()) item.put("env", envForKeys)
-            items.put(item)
+          slots.forEach { slot ->
+            items.put(JSONObject().put("url", slot.uri))
           }
-          val expectedKwJs = JSONObject.quote(kw)
-          val fetchCall = "w.__avsFetchResult=null;" +
-            "w.__avsPageAgent.fetchResources({profile:w.__avsProfile," +
-            "expectedKw:$expectedKwJs, items:$items})" +
-            ".then(function(r){w.__avsFetchResult=r;})" +
-            ".catch(function(e){w.__avsFetchResult={ok:false,error:String(e)};});return 'started';"
-          val fetchJs = buildAgentCallScript(fetchCall, useIframe = true) ?: break
-          evalWebView(webView, fetchJs, 2500)
+          val envJs = JSONObject.quote(envHash ?: "")
+          // Fetch seg-keys from the player frame and arm each XHR with the
+          // loader's own `_avsKeyWrapArm`, exactly like `_inlinePlaylistKeys`:
+          // it attaches `X-Seg-Proof` and unwraps the 17-byte wrapped key.
+          val fetchCall = "w.__avsKeysResult=null;w.__avsKeysProgress=0;" +
+            "(function(){" +
+            "var items=$items,out=[],i=0,env=$envJs;" +
+            "function next(){" +
+            "if(i>=items.length){w.__avsKeysResult={ok:true,resources:out};return;}" +
+            "var item=items[i],idx=i++;" +
+            "try{" +
+            "var x=new w.XMLHttpRequest();" +
+            "x.open('GET',item.url,true);" +
+            "var h={},sh=x.setRequestHeader;" +
+            "try{x.setRequestHeader=function(k,v){try{h[String(k)]=String(v);}catch(e){}" +
+            "return sh.apply(x,arguments);};}catch(e){}" +
+            "var armed=false,armErr='';" +
+            "try{if(typeof w._avsKeyWrapArm==='function'){w._avsKeyWrapArm(x,item.url);armed=true;}}" +
+            "catch(e){armErr=String(e);}" +
+            "var ev=(w._avsProbe&&w._avsProbe.envHash)||env||'';" +
+            "if(ev)x.setRequestHeader('X-Client-Env',ev);" +
+            "var proof=h['X-Seg-Proof']||h['x-seg-proof']||'';" +
+            "x.responseType='arraybuffer';" +
+            "function done(ok,status,err){" +
+            "out.push({ok:ok,status:status,error:err||'',url:item.url,armed:armed," +
+            "armErr:armErr,proofLen:proof.length,proof:proof.slice(0,40)," +
+            "envLen:String(ev).length,headers:h});" +
+            "w.__avsKeysProgress=out.length;next();" +
+            "}" +
+            "x.onload=function(){try{" +
+            "if(!x.response||typeof x.response.byteLength!=='number'){done(false,x.status,'no-buffer');return;}" +
+            "var bytes=new Uint8Array(x.response),bin='';" +
+            "for(var j=0;j<bytes.length;j+=32768)bin+=String.fromCharCode.apply(null,bytes.subarray(j,j+32768));" +
+            "out.push({ok:x.status>=200&&x.status<300,status:x.status,error:'',url:item.url," +
+            "armed:armed,armErr:armErr,proofLen:proof.length,proof:proof.slice(0,40)," +
+            "envLen:String(ev).length,headers:h,data:w.btoa(bin)});" +
+            "w.__avsKeysProgress=out.length;next();" +
+            "}catch(e){done(false,x.status,String(e));}};" +
+            "x.onerror=function(){done(false,x.status,'xhr-error');};" +
+            "x.onabort=function(){done(false,x.status,'xhr-abort');};" +
+            "x.send();" +
+            "}catch(e){out.push({ok:false,error:String(e),url:item.url});" +
+            "w.__avsKeysProgress=out.length;next();}" +
+            "}" +
+            "next();" +
+            "})();return 'started';"
+          evalCaptureCall(fetchCall, 2500)
           fetchStarted = true
           delay(200)
           continue
         }
         if (fetchStarted && !captureProcessed) {
-          val pollCall = "return JSON.stringify(w.__avsFetchResult || {pending:true});"
-          val pollJs = buildAgentCallScript(pollCall, useIframe = true) ?: break
-          val raw = evalWebView(webView, pollJs, 2500)
+          val pollCall = "return JSON.stringify(w.__avsKeysResult || " +
+            "{pending:true,progress:(w.__avsKeysProgress||0)});"
+          val raw = evalCaptureCall(pollCall, 2500)
           val obj = raw?.takeIf { it.isNotBlank() }?.let { runCatching { JSONObject(it) }.getOrNull() }
           if (obj != null && !obj.has("pending")) {
             if (obj.has("__error")) {
@@ -1311,8 +1018,16 @@ class CloudflareManager @Inject constructor(
                 if (b64.isEmpty()) continue
                 val rawBody = Base64.decode(b64, Base64.DEFAULT)
                 rawBodies.add(rawBody)
+                Log.w(
+                  "AvsCore",
+                  "DIAG capture arm idx=${slot.index} armed=${res.optBoolean("armed")} " +
+                    "proofLen=${res.optInt("proofLen")} envLen=${res.optInt("envLen")} " +
+                    "armErr=${res.optString("armErr").take(60)}"
+                )
                 val proof = proofData.getOrNull(i)
-                val key = if (proof != null && proof.proof.isNotEmpty()) {
+                val key = if (rawBody.size == 16) {
+                  rawBody
+                } else if (proof != null && proof.proof.isNotEmpty()) {
                   RustCore.unwrapSegKey(
                     kwBytes,
                     slot.segId,
@@ -1321,7 +1036,7 @@ class CloudflareManager @Inject constructor(
                     rawBody
                   )
                 } else {
-                  rawBody.takeIf { it.size == 16 }
+                  null
                 }
                 val rawHash = java.security.MessageDigest.getInstance("SHA-256")
                   .digest(rawBody).take(6).joinToString("") { "%02x".format(it) }
@@ -1362,8 +1077,7 @@ class CloudflareManager @Inject constructor(
                 ".then(function(r){w.__avsDiagDirect=r;})" +
                 ".catch(function(e){w.__avsDiagDirect={ok:false,error:String(e)};});" +
                 "return 'started';"
-              val diagJs = buildAgentCallScript(diagCall, useIframe = true)
-              if (diagJs != null) evalWebView(webView, diagJs, 2500)
+              evalCaptureCall(diagCall, 2500)
               diagStarted = true
               diagDeadline = android.os.SystemClock.uptimeMillis() + 8_000
             } else {
@@ -1373,8 +1087,7 @@ class CloudflareManager @Inject constructor(
           }
         } else if (fetchStarted && captureProcessed && diagStarted && !diagFinished) {
           val diagPoll = "return JSON.stringify({xhr:w.__avsDiagXhr||null,direct:w.__avsDiagDirect||null});"
-          val diagPollJs = buildAgentCallScript(diagPoll, useIframe = true)
-          val raw = if (diagPollJs != null) evalWebView(webView, diagPollJs, 2500) else null
+          val raw = evalCaptureCall(diagPoll, 2500)
           val obj = raw?.takeIf { it.isNotBlank() }?.let { runCatching { JSONObject(it) }.getOrNull() }
           val xhrObj = obj?.optJSONObject("xhr")
           val directObj = obj?.optJSONObject("direct")
@@ -1423,8 +1136,9 @@ class CloudflareManager @Inject constructor(
       Log.w("AvsCore", "capture failed", e)
       captured = CapturedSegKeys.EMPTY
     } finally {
-      webView.stopLoading()
-      webView.destroy()
+      session.close()
+      page?.close()
+      overrideUrl?.let { GeckoCookieStore.clearPageOverride(it) }
     }
     if (captured.error == null && captureError != null) {
       captured = captured.copy(error = captureError)
@@ -1436,6 +1150,10 @@ class CloudflareManager @Inject constructor(
         (captured.error?.let { " error=$it" } ?: "")
     )
     captured
+  }
+
+  fun saveDebugText(name: String, text: String) {
+    runCatching { java.io.File(context.cacheDir, name).writeText(text) }
   }
 
   /** evaluateJavascript trả về chuỗi JSON (có dấu ngoặc kép) → bóc ra. */
@@ -1472,10 +1190,10 @@ class CloudflareManager @Inject constructor(
   }
 
   /**
-   * The player edge answers WebView and Android Chrome profiles with a
+   * The player edge answers Gecko and Android Chrome profiles with a
    * static decoy seg-key body. Only a selected desktop profile is used,
    * and [updateUserAgent] never downgrades it back to the platform
-   * WebView agent (that agent is one of the rejected identities).
+   * default agent (that agent is one of the rejected identities).
    */
   fun updateUserAgent(ua: String) {
     val matched = PROFILES.indexOfFirst { it.userAgent == ua }
@@ -1494,52 +1212,42 @@ class CloudflareManager @Inject constructor(
   fun currentUserAgent(): String = currentProfile().userAgent
 
   /**
-   * Delete all state that makes up the WebView browser profile:
-   * cookies, DOM storage, IndexedDB/WebSQL, service-worker storage,
-   * form/auth data, HTTP cache and the cached environment hash.
+   * Delete all state that makes up the browser profile: Gecko cookies,
+   * DOM storage, service-worker storage, auth sessions, site data and
+   * HTTP/image caches, plus the app-side cookie mirror.
    */
-  private fun clearWebViewStorage() {
+  private fun clearBrowserStorage() {
+    runCatching { GeckoCookieStore.clearAll() }
     runCatching {
-      CookieManager.getInstance().removeAllCookies(null)
-      CookieManager.getInstance().removeSessionCookies(null)
-      CookieManager.getInstance().flush()
-    }
-    runCatching {
-      android.webkit.WebStorage.getInstance().deleteAllData()
-    }
-    runCatching {
-      val db = android.webkit.WebViewDatabase.getInstance(context)
-      db.clearFormData()
-      db.clearHttpAuthUsernamePassword()
-      db.clearUsernamePassword()
+      GeckoRuntimeProvider.get(context)
+        .storageController
+        .clearData(GECKO_PROFILE_CLEAR_FLAGS)
+    }.onFailure {
+      Log.w("AvsCore", "gecko storage clear failed: ${it.message}")
     }
   }
 
-  private suspend fun wipeWebViewProfile() {
+  private suspend fun wipeBrowserProfile() {
+    GeckoCookieStore.clearAll()
     withTimeoutOrNull(2_000) {
       suspendCancellableCoroutine<Unit> { continuation ->
         runCatching {
-          CookieManager.getInstance().removeAllCookies {
-            if (continuation.isActive) continuation.resume(Unit)
-          }
+          GeckoRuntimeProvider.get(context)
+            .storageController
+            .clearData(GECKO_PROFILE_CLEAR_FLAGS)
+            .accept(
+              { if (continuation.isActive) continuation.resume(Unit) },
+              { if (continuation.isActive) continuation.resume(Unit) }
+            )
         }.onFailure {
           if (continuation.isActive) continuation.resume(Unit)
         }
       }
     }
-    clearWebViewStorage()
-    runCatching {
-      val probe = WebView(context)
-      probe.clearCache(true)
-      probe.clearHistory()
-      probe.clearFormData()
-      probe.destroy()
-    }
-    clearWebViewStorage()
   }
 
   /**
-   * Switch to the next fresh browser profile, wipe the WebView profile
+   * Switch to the next fresh browser profile, wipe the Gecko profile
    * (cookies, storage, cache) and persist the new User-Agent so the
    * blocked identity is not reused on the next request.
    */
@@ -1557,14 +1265,14 @@ class CloudflareManager @Inject constructor(
         .remove(KEY_CLIENT_ENV)
         .apply()
     }
-    wipeWebViewProfile()
+    wipeBrowserProfile()
     Log.w("AvsCore", "rotated browser profile to ${profile.id} reason=$reason")
     profile
   }
 
   /**
    * Fingerprint hash (`_avsProbe.envHash`) of the current rendered
-   * WebView environment. Persisted across process restarts so HTTP
+   * Gecko environment. Persisted across process restarts so HTTP
    * requests and rendered sessions keep carrying the same
    * environment fingerprint.
    */
@@ -1592,17 +1300,8 @@ class CloudflareManager @Inject constructor(
     currentDeferred?.complete(false)
   }
 
-  suspend fun clearCookies(url: String) = withContext(Dispatchers.Main) {
-    val cookieManager = CookieManager.getInstance()
-    val cookieString = cookieManager.getCookie(url)
-    if (cookieString != null) {
-      val cookies = cookieString.split(";")
-      for (cookie in cookies) {
-        val cookieName = cookie.split("=").firstOrNull()?.trim() ?: continue
-        cookieManager.setCookie(url, "$cookieName=; Expires=Thu, 01 Jan 1970 00:00:00 GMT")
-      }
-      cookieManager.flush()
-    }
+  suspend fun clearCookies(url: String) {
+    GeckoCookieStore.clearForUrl(url)
   }
 
   suspend fun fetch(
@@ -1635,7 +1334,7 @@ class CloudflareManager @Inject constructor(
   }
 }
 
-/** Rendered player page harvested from a headless WebView. */
+/** Rendered player page harvested from a headless Gecko session. */
 data class RenderedPlayer(
   val html: String,
   val pv: String?,

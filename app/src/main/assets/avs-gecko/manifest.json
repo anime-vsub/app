@@ -1,0 +1,56 @@
+{
+  "manifest_version": 2,
+  "name": "AVS Capture",
+  "version": "1.2",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "avs-capture@animevsub"
+    }
+  },
+  "permissions": [
+    "cookies",
+    "nativeMessaging",
+    "nativeMessagingFromContent",
+    "geckoViewAddons",
+    "proxy",
+    "webRequest",
+    "webRequestBlocking",
+    "<all_urls>"
+  ],
+  "background": {
+    "scripts": [
+      "avs-bg.js"
+    ]
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "all_frames": true,
+      "match_about_blank": true,
+      "run_at": "document_start",
+      "world": "MAIN",
+      "js": [
+        "avs-console-guard.js",
+        "avs-visibility-shim.js",
+        "avs-bridge-main.js",
+        "avs-frame-control.js",
+        "avs-media-capture.js"
+      ]
+    },
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "all_frames": true,
+      "match_about_blank": true,
+      "run_at": "document_start",
+      "world": "ISOLATED",
+      "js": [
+        "avs-bridge-iso.js",
+        "avs-bypass-probe.js"
+      ]
+    }
+  ]
+}

@@ -88,7 +88,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
 import git.shin.animevsub.MainActivity
@@ -96,7 +95,7 @@ import git.shin.animevsub.R
 import git.shin.animevsub.data.model.SelectedFilter
 import git.shin.animevsub.ui.components.badge.Badge
 import git.shin.animevsub.ui.components.badge.QualityBadge
-import git.shin.animevsub.ui.components.christmas.ChristmasSticker
+import git.shin.animevsub.ui.components.holiday.HolidayDetailRibbon
 import git.shin.animevsub.ui.components.common.ActionButton
 import git.shin.animevsub.ui.components.detail.AiChatBottomSheet
 import git.shin.animevsub.ui.components.detail.AiRecapBlock
@@ -110,10 +109,12 @@ import git.shin.animevsub.ui.components.player.BreakReminderDialog
 import git.shin.animevsub.ui.components.player.EpisodeItem
 import git.shin.animevsub.ui.components.player.PlayerFullscreenState
 import git.shin.animevsub.ui.components.player.VideoPlayer
+import git.shin.animevsub.ui.components.player.VideoPlayerParams
 import git.shin.animevsub.ui.components.playlist.AddToPlaylistBottomSheet
 import git.shin.animevsub.ui.components.status.ErrorScreen
 import git.shin.animevsub.ui.styles.NoPaddingTextStyle
 import git.shin.animevsub.ui.styles.SmallTextStyle
+import git.shin.animevsub.ui.components.GeckoBrowser
 import git.shin.animevsub.ui.theme.AccentMain
 import git.shin.animevsub.ui.theme.DarkBackground
 import git.shin.animevsub.ui.theme.DarkCard
@@ -123,7 +124,6 @@ import git.shin.animevsub.ui.theme.StarColor
 import git.shin.animevsub.ui.theme.TextGrey
 import git.shin.animevsub.ui.theme.TextPrimary
 import git.shin.animevsub.ui.theme.TextSecondary
-import git.shin.animevsub.ui.theme.isChristmasThemeActive
 import git.shin.animevsub.ui.utils.formatNumber
 import git.shin.animevsub.ui.utils.formatScheduleUpdate
 import git.shin.animevsub.ui.utils.rememberScreenState
@@ -132,29 +132,6 @@ import git.shin.animevsub.ui.utils.tvFocusScale
 import kotlinx.coroutines.launch
 
 @SuppressLint("SetJavaScriptEnabled")
-/** Narrow festive ribbon under the player on the detail screen. */
-@Composable
-private fun ChristmasDetailRibbon() {
-  Row(
-    modifier = Modifier
-      .fillMaxWidth()
-      .padding(horizontal = 16.dp, vertical = 8.dp),
-    verticalAlignment = Alignment.CenterVertically
-  ) {
-    ChristmasSticker(imageRes = R.drawable.xm_christmas_present_box)
-    Spacer(modifier = Modifier.width(10.dp))
-    Text(
-      text = stringResource(R.string.christmas_ribbon_message),
-      color = TextSecondary,
-      fontSize = 13.sp
-    )
-    Spacer(modifier = Modifier.weight(1f))
-    ChristmasSticker(imageRes = R.drawable.xm_christmas_ornament_teardrop, size = 18.dp)
-    Spacer(modifier = Modifier.width(6.dp))
-    ChristmasSticker(imageRes = R.drawable.xm_candy_cane_classic, size = 18.dp)
-  }
-}
-
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun DetailScreen(
@@ -387,29 +364,14 @@ fun DetailScreen(
       val playerArea = remember {
         movableContentOf { modifier: Modifier, state: DetailUiState ->
           val detail = state.detail
-          var trailerWebView by remember { mutableStateOf<android.webkit.WebView?>(null) }
-          DisposableEffect(Unit) {
-            onDispose {
-              trailerWebView?.destroy()
-            }
-          }
           Box(
             modifier = modifier
               .background(Color.Black)
           ) {
             if (detail != null && state.currentChapter?.id == "0" && !detail.trailer.isNullOrEmpty()) {
               // Trailer Embed mode
-              AndroidView(
-                factory = { ctx ->
-                  android.webkit.WebView(ctx).apply {
-                    settings.javaScriptEnabled = true
-                    settings.loadWithOverviewMode = true
-                    settings.useWideViewPort = true
-                    webViewClient = android.webkit.WebViewClient()
-                    loadUrl(detail.trailer)
-                    trailerWebView = this
-                  }
-                },
+              GeckoBrowser(
+                url = detail.trailer,
                 modifier = Modifier.fillMaxSize()
               )
               IconButton(
@@ -425,59 +387,61 @@ fun DetailScreen(
               // Player mode (handles loading detail, loading link, and errors)
               val currentChap = state.chapterData?.chaps?.getOrNull(state.currentChapIndex)
               VideoPlayer(
-                playerConfig = state.playerConfig,
-                poster = detail?.poster ?: detail?.image,
-                title = detail?.name ?: "",
-                subtitle = currentChap?.name?.let {
-                  if (state.episodeNameFromApi != null) "$it - ${state.episodeNameFromApi}" else it
-                } ?: "",
-                isLoading = state.isPlayerLoading || state.isLoading,
-                errorMessage = state.playerError,
-                introRange = state.introRange,
-                outroRange = state.outroRange,
-                autoNextEnabled = state.autoNext,
-                onAutoNextToggle = { viewModel.setAutoNext(it) },
-                onBack = onNavigateBack,
-                onReload = { positionMs -> viewModel.retryPlayer(positionMs) },
-                onNextEpisode = { viewModel.playNext() },
-                onVideoEnded = { viewModel.onEpisodeEnded() },
-                onPlaybackFailed = { viewModel.handlePlaybackFailure(it) },
-                onCorruptStream = { positionMs -> viewModel.recoverCorruptStream(positionMs) },
-                servers = state.servers,
-                currentServer = state.currentServer,
-                onServerSelected = { viewModel.selectServer(it) },
-                displaySeasons = state.displaySeasons,
-                activeDisplaySeasonId = state.activeDisplaySeasonId,
-                onSeasonSelected = { viewModel.setActiveDisplaySeason(it) },
-                episodes = state.chapterData?.chaps ?: emptyList(),
-                currentEpisode = state.currentChapter,
-                onEpisodeSelected = { chap, seasonId -> viewModel.playChapter(chap, seasonId) },
-                initialPosition = state.lastProgress,
-                onProgressUpdate = { cur, dur -> viewModel.updateHistory(cur, dur) },
-                chapterProgress = state.chapterProgress,
-                isFullScreen = isFullScreen,
-                onFullScreenChange = { isFullScreen = it },
-                isInPipMode = isInPipMode,
-                onPlayingStateChange = {
-                  isPlayerPlaying = it
-                  viewModel.setPlayerPlaying(it)
-                },
-                syncMode = state.syncMode,
-                onSyncModeChange = { viewModel.setSyncMode(it) },
-                isLocalOnly = state.isLocalProgress,
-                onExoPlayerCreated = { exoPlayerInstance = it },
-                onAiSummary = { timestamp ->
-                  summaryTimestamp = timestamp
-                  viewModel.initAiChat(ChatMode.SUMMARY)
-                  showSummarySheet = true
-                },
-                sleepTimerMinutes = state.sleepTimerMinutes,
-                onSleepTimerChange = { viewModel.setSleepTimer(it) },
-                pauseAfterCurrentEpisode = state.pauseAfterCurrentEpisode,
-                onPauseAfterCurrentEpisodeChange = { viewModel.setPauseAfterCurrentEpisode(it) },
-                sleepTimerRemainingSeconds = state.sleepTimerRemainingSeconds,
-                isEpisodesLoading = state.isChaptersLoading,
-                modifier = Modifier.fillMaxSize()
+                VideoPlayerParams(
+                  playerConfig = state.playerConfig,
+                  poster = detail?.poster ?: detail?.image,
+                  title = detail?.name ?: "",
+                  subtitle = currentChap?.name?.let {
+                    if (state.episodeNameFromApi != null) "$it - ${state.episodeNameFromApi}" else it
+                  } ?: "",
+                  isLoading = state.isPlayerLoading || state.isLoading,
+                  errorMessage = state.playerError,
+                  introRange = state.introRange,
+                  outroRange = state.outroRange,
+                  autoNextEnabled = state.autoNext,
+                  onAutoNextToggle = { viewModel.setAutoNext(it) },
+                  onBack = onNavigateBack,
+                  onReload = { positionMs -> viewModel.retryPlayer(positionMs) },
+                  onNextEpisode = { viewModel.playNext() },
+                  onVideoEnded = { viewModel.onEpisodeEnded() },
+                  onPlaybackFailed = { viewModel.handlePlaybackFailure(it) },
+                  onCorruptStream = { positionMs -> viewModel.recoverCorruptStream(positionMs) },
+                  servers = state.servers,
+                  currentServer = state.currentServer,
+                  onServerSelected = { viewModel.selectServer(it) },
+                  displaySeasons = state.displaySeasons,
+                  activeDisplaySeasonId = state.activeDisplaySeasonId,
+                  onSeasonSelected = { viewModel.setActiveDisplaySeason(it) },
+                  episodes = state.chapterData?.chaps ?: emptyList(),
+                  currentEpisode = state.currentChapter,
+                  onEpisodeSelected = { chap, seasonId -> viewModel.playChapter(chap, seasonId) },
+                  initialPosition = state.lastProgress,
+                  onProgressUpdate = { cur, dur -> viewModel.updateHistory(cur, dur) },
+                  chapterProgress = state.chapterProgress,
+                  isFullScreen = isFullScreen,
+                  onFullScreenChange = { isFullScreen = it },
+                  isInPipMode = isInPipMode,
+                  onPlayingStateChange = {
+                    isPlayerPlaying = it
+                    viewModel.setPlayerPlaying(it)
+                  },
+                  syncMode = state.syncMode,
+                  onSyncModeChange = { viewModel.setSyncMode(it) },
+                  isLocalOnly = state.isLocalProgress,
+                  onExoPlayerCreated = { exoPlayerInstance = it },
+                  onAiSummary = { timestamp ->
+                    summaryTimestamp = timestamp
+                    viewModel.initAiChat(ChatMode.SUMMARY)
+                    showSummarySheet = true
+                  },
+                  sleepTimerMinutes = state.sleepTimerMinutes,
+                  onSleepTimerChange = { viewModel.setSleepTimer(it) },
+                  pauseAfterCurrentEpisode = state.pauseAfterCurrentEpisode,
+                  onPauseAfterCurrentEpisodeChange = { viewModel.setPauseAfterCurrentEpisode(it) },
+                  sleepTimerRemainingSeconds = state.sleepTimerRemainingSeconds,
+                  isEpisodesLoading = state.isChaptersLoading,
+                  modifier = Modifier.fillMaxSize()
+                )
               )
             }
           }
@@ -501,9 +465,7 @@ fun DetailScreen(
           } else if (uiState.isLoading && detail == null) {
             DetailSkeleton()
           } else if (detail != null) {
-            if (isChristmasThemeActive()) {
-              ChristmasDetailRibbon()
-            }
+            HolidayDetailRibbon()
 
             // Info Block (Clickable to open sheet)
             Column(

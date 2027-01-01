@@ -15,7 +15,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import git.shin.animevsub.ui.theme.AccentMain
 import git.shin.animevsub.ui.theme.ChristmasRed
-import git.shin.animevsub.ui.theme.isChristmasThemeActive
+import git.shin.animevsub.ui.theme.HolidayTheme
+import git.shin.animevsub.ui.theme.LunarRed
+import git.shin.animevsub.ui.theme.LunarRedDeep
+import git.shin.animevsub.ui.theme.NewYearGold
+import git.shin.animevsub.ui.theme.NewYearGoldDeep
+import git.shin.animevsub.ui.theme.NewYearInk
+import git.shin.animevsub.ui.theme.currentHolidayTheme
 
 @Composable
 fun QualityBadge(
@@ -23,9 +29,18 @@ fun QualityBadge(
   modifier: Modifier = Modifier,
   isCarousel: Boolean = false
 ) {
+  val theme = currentHolidayTheme()
   val backgroundModifier = when {
-    isChristmasThemeActive() -> Modifier.background(
+    theme == HolidayTheme.CHRISTMAS -> Modifier.background(
       Brush.horizontalGradient(listOf(ChristmasRed, Color(0xFFB92F2F))),
+      RoundedCornerShape(4.dp)
+    )
+    theme == HolidayTheme.NEW_YEAR -> Modifier.background(
+      Brush.horizontalGradient(listOf(NewYearGold, NewYearGoldDeep)),
+      RoundedCornerShape(4.dp)
+    )
+    theme == HolidayTheme.LUNAR_NEW_YEAR -> Modifier.background(
+      Brush.horizontalGradient(listOf(LunarRed, LunarRedDeep)),
       RoundedCornerShape(4.dp)
     )
     isCarousel -> Modifier.background(
@@ -37,11 +52,12 @@ fun QualityBadge(
       RoundedCornerShape(4.dp)
     )
   }
+  val textColor = if (theme == HolidayTheme.NEW_YEAR) NewYearInk else Color.White
 
   @Suppress("DEPRECATION")
   Text(
     text = quality,
-    color = Color.White,
+    color = textColor,
     fontSize = 10.sp,
     fontWeight = FontWeight.Bold,
     style = TextStyle(

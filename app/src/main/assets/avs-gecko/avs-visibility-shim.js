@@ -7,6 +7,11 @@
 // runs, so page-level checks cannot observe the overrides being applied.
 (function () {
   try {
+    var __avsArmed = /[?#&]avs_capture=(?:1|live|render|pv|bypass)(?:&|$)/;
+    if (!__avsArmed.test(String(location.href || "")) &&
+      !__avsArmed.test(String(document.referrer || ""))) return;
+  } catch (e) {}
+  try {
     var proto = Document.prototype;
     var nativeHidden = Object.getOwnPropertyDescriptor(proto, "hidden");
     var isHidden = function () {
@@ -58,6 +63,94 @@
             return false;
           }
         });
+        var ua = String(navigator.userAgent || "");
+        var chromeMatch = /Chrome\/(\d+)/.exec(ua);
+        var platformName = /Windows/i.test(ua)
+          ? "Windows"
+          : /Macintosh|Mac OS X/i.test(ua)
+            ? "macOS"
+            : /Linux/i.test(ua)
+              ? "Linux"
+              : "";
+        var navPlatform = platformName === "Windows"
+          ? "Win32"
+          : platformName === "macOS"
+            ? "MacIntel"
+            : platformName === "Linux"
+              ? "Linux x86_64"
+              : String(navigator.platform || "");
+        try {
+          Object.defineProperty(navProto, "platform", {
+            configurable: true,
+            enumerable: true,
+            get: function () { return navPlatform; }
+          });
+        } catch (e) {}
+        try {
+          Object.defineProperty(navProto, "vendor", {
+            configurable: true,
+            enumerable: true,
+            get: function () { return "Google Inc."; }
+          });
+        } catch (e) {}
+        try {
+          Object.defineProperty(navProto, "maxTouchPoints", {
+            configurable: true,
+            enumerable: true,
+            get: function () { return 0; }
+          });
+        } catch (e) {}
+        if (chromeMatch) {
+          var major = chromeMatch[1];
+          var fullVersion = major + ".0.0.0";
+          var platformVersion = platformName === "Windows"
+            ? "10.0.0"
+            : platformName === "macOS"
+              ? "10.15.7"
+              : "6.8.0";
+          var brands = [
+            { brand: "Not-A.Brand", version: "99" },
+            { brand: "Google Chrome", version: major },
+            { brand: "Chromium", version: major }
+          ];
+          var fullVersionList = [
+            { brand: "Not-A.Brand", version: "99.0.0.0" },
+            { brand: "Google Chrome", version: fullVersion },
+            { brand: "Chromium", version: fullVersion }
+          ];
+          var uad = {
+            brands: brands,
+            mobile: false,
+            platform: platformName,
+            getHighEntropyValues: function () {
+              return Promise.resolve({
+                architecture: "x86",
+                bitness: "64",
+                brands: brands,
+                fullVersionList: fullVersionList,
+                mobile: false,
+                model: "",
+                platform: platformName,
+                platformVersion: platformVersion,
+                uaFullVersion: fullVersion,
+                wow64: false
+              });
+            },
+            toJSON: function () {
+              return { brands: brands, mobile: false, platform: platformName };
+            }
+          };
+          try {
+            Object.defineProperty(navProto, "userAgentData", {
+              configurable: true,
+              enumerable: true,
+              get: function () { return uad; }
+            });
+          } catch (e) {}
+        }
+      }
+      if (!window.chrome) {
+        try { window.chrome = {}; } catch (e) {}
       }
     } catch (e) {
       // Ignore read-only hosts.

@@ -64,10 +64,9 @@ import git.shin.animevsub.ui.components.dialogs.UpdateDialog
 import git.shin.animevsub.ui.components.filter.FiltersBottomSheet
 import git.shin.animevsub.ui.theme.AccentMain
 import git.shin.animevsub.ui.theme.CardBorder
-import git.shin.animevsub.ui.theme.ChristmasRose
-import git.shin.animevsub.ui.theme.ChristmasRoseDeep
 import git.shin.animevsub.ui.theme.DarkBackground
-import git.shin.animevsub.ui.theme.isChristmasThemeActive
+import git.shin.animevsub.ui.theme.HolidayAccentDeep
+import git.shin.animevsub.ui.theme.isHolidayThemeActive
 import git.shin.animevsub.ui.theme.DarkCard
 import git.shin.animevsub.ui.theme.DarkSurface
 import git.shin.animevsub.ui.theme.ErrorColor
@@ -203,8 +202,8 @@ fun AccountScreen(
                 modifier = Modifier
                   .clip(CircleShape)
                   .background(
-                    if (isChristmasThemeActive()) {
-                      ChristmasRose.copy(alpha = 0.18f)
+                    if (isHolidayThemeActive()) {
+                      AccentMain.copy(alpha = 0.18f)
                     } else {
                       ErrorColor.copy(alpha = 0.1f)
                     }
@@ -213,7 +212,7 @@ fun AccountScreen(
                 Icon(
                   imageVector = Icons.AutoMirrored.Filled.Logout,
                   contentDescription = stringResource(R.string.logout),
-                  tint = if (isChristmasThemeActive()) ChristmasRoseDeep else ErrorColor,
+                  tint = if (isHolidayThemeActive()) HolidayAccentDeep else ErrorColor,
                   modifier = Modifier.size(20.dp)
                 )
               }

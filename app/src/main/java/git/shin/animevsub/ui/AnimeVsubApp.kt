@@ -87,6 +87,7 @@ import git.shin.animevsub.ui.navigation.Screen
 import git.shin.animevsub.ui.screens.about.AboutScreen
 import git.shin.animevsub.ui.screens.account.AccountScreen
 import git.shin.animevsub.ui.screens.category.CategoryScreen
+import git.shin.animevsub.ui.screens.demo.DemoWebViewScreen
 import git.shin.animevsub.ui.screens.detail.DetailScreen
 import git.shin.animevsub.ui.screens.follow.FollowScreen
 import git.shin.animevsub.ui.screens.history.HistoryScreen
@@ -100,20 +101,22 @@ import git.shin.animevsub.ui.screens.rankings.RankingsScreen
 import git.shin.animevsub.ui.screens.schedule.ScheduleScreen
 import git.shin.animevsub.ui.screens.search.SearchScreen
 import git.shin.animevsub.ui.screens.settings.SettingsScreen
-import git.shin.animevsub.ui.components.christmas.ChristmasIconRing
-import git.shin.animevsub.ui.components.christmas.ChristmasTopGarland
-import git.shin.animevsub.ui.components.christmas.SnowfallOverlay
+import git.shin.animevsub.ui.components.holiday.HolidayIconRing
+import git.shin.animevsub.ui.components.holiday.HolidayOverlay
+import git.shin.animevsub.ui.components.holiday.HolidayRibbon
+import git.shin.animevsub.ui.components.holiday.HolidayTopDecoration
 import git.shin.animevsub.ui.components.player.PlayerFullscreenState
 import git.shin.animevsub.ui.theme.AccentContainer
 import git.shin.animevsub.ui.theme.AccentMain
-import git.shin.animevsub.ui.theme.ChristmasGold
-import git.shin.animevsub.ui.theme.ChristmasGreen
-import git.shin.animevsub.ui.theme.ChristmasRed
 import git.shin.animevsub.ui.theme.ChristmasRose
 import git.shin.animevsub.ui.theme.DarkSurface
+import git.shin.animevsub.ui.theme.HolidayTheme
+import git.shin.animevsub.ui.theme.LunarGold
+import git.shin.animevsub.ui.theme.NewYearGold
 import git.shin.animevsub.ui.theme.TextGrey
 import git.shin.animevsub.ui.theme.TextPrimary
-import git.shin.animevsub.ui.theme.isChristmasThemeActive
+import git.shin.animevsub.ui.theme.currentHolidayTheme
+import git.shin.animevsub.ui.theme.isHolidayThemeActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -202,19 +205,36 @@ fun AnimeVsubAppUI(
     // Festive wash behind everything: a plum-to-night gradient with a faint
     // rose bloom in the top corner, so the theme reads as a mood rather than a
     // handful of decorated widgets.
-    if (isChristmasThemeActive()) {
+    if (isHolidayThemeActive()) {
+      val theme = currentHolidayTheme()
+      val washColors = when (theme) {
+        HolidayTheme.CHRISTMAS -> listOf(
+          Color(0xFF241A3C),
+          Color(0xFF191228),
+          Color(0xFF110C1A)
+        )
+        HolidayTheme.NEW_YEAR -> listOf(
+          Color(0xFF101A3A),
+          Color(0xFF0B1026),
+          Color(0xFF070B1A)
+        )
+        HolidayTheme.LUNAR_NEW_YEAR -> listOf(
+          Color(0xFF3A1418),
+          Color(0xFF240B0E),
+          Color(0xFF16070A)
+        )
+        HolidayTheme.NONE -> emptyList()
+      }
+      val glowColor = when (theme) {
+        HolidayTheme.CHRISTMAS -> ChristmasRose.copy(alpha = 0.20f)
+        HolidayTheme.NEW_YEAR -> NewYearGold.copy(alpha = 0.16f)
+        HolidayTheme.LUNAR_NEW_YEAR -> LunarGold.copy(alpha = 0.14f)
+        HolidayTheme.NONE -> Color.Transparent
+      }
       Box(
         modifier = Modifier
           .fillMaxSize()
-          .background(
-            Brush.verticalGradient(
-              listOf(
-                Color(0xFF241A3C),
-                Color(0xFF191228),
-                Color(0xFF110C1A)
-              )
-            )
-          )
+          .background(Brush.verticalGradient(washColors))
       )
       Box(
         modifier = Modifier
@@ -222,7 +242,7 @@ fun AnimeVsubAppUI(
           .height(320.dp)
           .background(
             Brush.radialGradient(
-              colors = listOf(ChristmasRose.copy(alpha = 0.20f), Color.Transparent),
+              colors = listOf(glowColor, Color.Transparent),
               center = androidx.compose.ui.geometry.Offset(140f, 40f),
               radius = 620f
             )
@@ -282,8 +302,8 @@ fun AnimeVsubAppUI(
                 }
               },
               colors = NavigationRailItemDefaults.colors(
-                selectedIconColor = if (isChristmasThemeActive()) ChristmasRed else AccentMain,
-                selectedTextColor = if (isChristmasThemeActive()) ChristmasRed else AccentMain,
+                selectedIconColor = AccentMain,
+                selectedTextColor = AccentMain,
                 unselectedIconColor = TextGrey,
                 unselectedTextColor = TextGrey,
                 indicatorColor = AccentContainer
@@ -303,22 +323,8 @@ fun AnimeVsubAppUI(
           ) {
             Box {
               Column {
-                if (isChristmasThemeActive()) {
-                  Box(
-                    modifier = Modifier
-                      .fillMaxWidth()
-                      .height(3.dp)
-                      .background(
-                        Brush.horizontalGradient(
-                          listOf(
-                            ChristmasRed,
-                            ChristmasGold,
-                            ChristmasGreen,
-                            ChristmasRed
-                          )
-                        )
-                      )
-                  )
+                if (isHolidayThemeActive()) {
+                  HolidayRibbon(thickness = 3.dp, alpha = 1f)
                 }
                 NavigationBar(
                   containerColor = DarkSurface,
@@ -344,9 +350,9 @@ fun AnimeVsubAppUI(
                             }
                           }
                         ) {
-                          if (isChristmasThemeActive()) {
+                          if (isHolidayThemeActive()) {
                             Box(contentAlignment = Alignment.Center) {
-                              ChristmasIconRing(selected = selected, size = 38.dp)
+                              HolidayIconRing(selected = selected, size = 38.dp)
                               Icon(
                                 imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
                                 contentDescription = stringResource(item.labelRes),
@@ -378,8 +384,8 @@ fun AnimeVsubAppUI(
                         }
                       },
                       colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = if (isChristmasThemeActive()) ChristmasRed else AccentMain,
-                        selectedTextColor = if (isChristmasThemeActive()) ChristmasRed else AccentMain,
+                        selectedIconColor = AccentMain,
+                        selectedTextColor = AccentMain,
                         unselectedIconColor = TextGrey,
                         unselectedTextColor = TextGrey,
                         indicatorColor = AccentContainer
@@ -648,6 +654,13 @@ fun AnimeVsubAppUI(
 
           composable(Screen.Settings.route) {
             SettingsScreen(
+              onNavigateBack = { navController.popBackStack() },
+              onNavigateToDemoWebView = { navController.navigate(Screen.DemoWebView.route) }
+            )
+          }
+
+          composable(Screen.DemoWebView.route) {
+            DemoWebViewScreen(
               onNavigateBack = { navController.popBackStack() }
             )
           }
@@ -710,16 +723,16 @@ fun AnimeVsubAppUI(
       }
     }
 
-    // Keep the snowfall running everywhere but hide it when the player takes
-    // over the whole screen (immersive full screen) or in picture-in-picture.
-    if (isChristmasThemeActive() && !isInPipMode && !PlayerFullscreenState.isFullScreen) {
-      SnowfallOverlay(modifier = Modifier.fillMaxSize())
+    // Keep seasonal particles running everywhere but hide them when the player
+    // takes over the whole screen (immersive full screen) or in PiP.
+    if (isHolidayThemeActive() && !isInPipMode && !PlayerFullscreenState.isFullScreen) {
+      HolidayOverlay(modifier = Modifier.fillMaxSize())
     }
 
     // Festive drape across the top of every screen. Drawn last with a raised
     // z-index so no screen surface can ever cover it.
-    if (isChristmasThemeActive() && !isInPipMode && !PlayerFullscreenState.isFullScreen) {
-      ChristmasTopGarland(
+    if (isHolidayThemeActive() && !isInPipMode && !PlayerFullscreenState.isFullScreen) {
+      HolidayTopDecoration(
         modifier = Modifier
           .align(Alignment.TopCenter)
           .zIndex(3f)

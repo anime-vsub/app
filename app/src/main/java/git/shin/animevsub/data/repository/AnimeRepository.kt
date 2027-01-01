@@ -30,7 +30,6 @@ import git.shin.animevsub.data.model.User
 import git.shin.animevsub.data.model.VoteResponse
 import git.shin.animevsub.data.model.VoteType
 import git.shin.animevsub.data.remote.api.AnimeDataSource
-import git.shin.animevsub.utils.WarpManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -62,7 +61,6 @@ class AnimeRepository @Inject constructor(
   private val json: Json,
   private val analytics: FirebaseAnalytics,
   private val okHttpClient: OkHttpClient,
-  private val warpManager: WarpManager,
   private val animeCacheDao: AnimeCacheDao
 ) {
   private val repositoryScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -238,7 +236,7 @@ class AnimeRepository @Inject constructor(
       server = server,
       segmentUrlInterceptor = api.segmentUrlInterceptor,
       segmentDataInterceptor = api.segmentDataInterceptor,
-      callFactory = warpManager.forPlayback(playbackClient)
+      callFactory = playbackClient
     )
   }
 
@@ -359,7 +357,7 @@ class AnimeRepository @Inject constructor(
   val dnsMode = prefs.dnsMode
   val customDnsUrl = prefs.customDnsUrl
   val warpMode = prefs.warpMode
-  val christmasTheme = prefs.christmasTheme
+  val holidayTheme = prefs.holidayTheme
 
   val breakReminderEnabled = prefs.breakReminderEnabled
   val breakReminderInterval = prefs.breakReminderInterval
@@ -418,7 +416,7 @@ class AnimeRepository @Inject constructor(
   suspend fun setDnsMode(value: String) = prefs.setDnsMode(value)
   suspend fun setCustomDnsUrl(value: String) = prefs.setCustomDnsUrl(value)
   suspend fun setWarpMode(value: String) = prefs.setWarpMode(value)
-  suspend fun setChristmasTheme(value: String) = prefs.setChristmasTheme(value)
+  suspend fun setHolidayTheme(value: String) = prefs.setHolidayTheme(value)
 
   // Search History
   val searchHistory = prefs.searchHistory

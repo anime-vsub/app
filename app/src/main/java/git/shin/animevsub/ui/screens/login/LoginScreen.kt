@@ -1,9 +1,5 @@
 package git.shin.animevsub.ui.screens.login
 
-import android.webkit.WebChromeClient
-import android.webkit.WebResourceRequest
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -59,6 +55,10 @@ import git.shin.animevsub.ui.theme.DarkBackground
 import git.shin.animevsub.ui.theme.ErrorColor
 import git.shin.animevsub.ui.theme.TextGrey
 import git.shin.animevsub.ui.theme.TextPrimary
+import git.shin.animevsub.utils.GeckoRuntimeProvider
+import org.mozilla.geckoview.GeckoSession
+import org.mozilla.geckoview.GeckoView
+import git.shin.animevsub.utils.GeckoPermissions
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -67,17 +67,20 @@ fun LoginScreen(
   viewModel: LoginViewModel = hiltViewModel()
 ) {
   val uiState by viewModel.uiState.collectAsState()
-  var webView by remember { mutableStateOf<WebView?>(null) }
+  var geckoView by remember { mutableStateOf<GeckoView?>(null) }
+  var session by remember { mutableStateOf<GeckoSession?>(null) }
   var canGoBack by remember { mutableStateOf(false) }
   var canGoForward by remember { mutableStateOf(false) }
   var progress by remember { mutableStateOf(0) }
   var pageTitle by remember { mutableStateOf("") }
+  var currentUrl by remember { mutableStateOf(uiState.loginUrl) }
   val loadingText = stringResource(R.string.loading)
   val loginText = stringResource(R.string.login)
 
   DisposableEffect(Unit) {
     onDispose {
-      webView?.destroy()
+      geckoView?.releaseSession()
+      session?.close()
     }
   }
 
@@ -109,7 +112,7 @@ fun LoginScreen(
                 maxLines = 1
               )
               Text(
-                text = webView?.url ?: uiState.loginUrl,
+                text = currentUrl,
                 color = TextGrey,
                 fontSize = 10.sp,
                 maxLines = 1
@@ -119,9 +122,9 @@ fun LoginScreen(
           actions = {
             IconButton(onClick = {
               if (progress < 100) {
-                webView?.stopLoading()
+                session?.stop()
               } else {
-                webView?.reload()
+                session?.reload()
               }
             }) {
               Icon(
@@ -169,7 +172,7 @@ fun LoginScreen(
             verticalAlignment = Alignment.CenterVertically
           ) {
             IconButton(onClick = {
-              webView?.stopLoading()
+              session?.stop()
               onNavigateBack()
             }) {
               Icon(
@@ -181,7 +184,7 @@ fun LoginScreen(
             }
 
             IconButton(
-              onClick = { webView?.goBack() },
+              onClick = { session?.goBack() },
               enabled = canGoBack
             ) {
               Icon(
@@ -193,7 +196,7 @@ fun LoginScreen(
             }
 
             IconButton(
-              onClick = { webView?.goForward() },
+              onClick = { session?.goForward() },
               enabled = canGoForward
             ) {
               Icon(
@@ -237,37 +240,65 @@ fun LoginScreen(
     ) {
       AndroidView(
         factory = { context ->
-          WebView(context).apply {
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-
-            webViewClient = object : WebViewClient() {
-              override fun onPageFinished(view: WebView?, url: String?) {
-                super.onPageFinished(view, url)
-                canGoBack = view?.canGoBack() ?: false
-                canGoForward = view?.canGoForward() ?: false
-                pageTitle = view?.title ?: loginText
-              }
-
-              override fun shouldOverrideUrlLoading(
-                view: WebView?,
-                request: WebResourceRequest?
-              ): Boolean = false
-            }
-
-            webChromeClient = object : WebChromeClient() {
-              override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                progress = newProgress
-              }
-
-              override fun onReceivedTitle(view: WebView?, title: String?) {
-                pageTitle = title ?: loginText
-              }
-            }
-
-            loadUrl(uiState.loginUrl)
-            webView = this
+          val runtime = GeckoRuntimeProvider.get(context)
+          val geckoSession = GeckoSession()
+          geckoSession.permissionDelegate = GeckoPermissions.permissive
+          val view = GeckoView(context).apply {
+            layoutParams = android.view.ViewGroup.LayoutParams(
+              android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+              android.view.ViewGroup.LayoutParams.MATCH_PARENT
+            )
           }
+
+          geckoSession.navigationDelegate = object : GeckoSession.NavigationDelegate {
+            override fun onCanGoBack(session: GeckoSession, canGoBackValue: Boolean) {
+              canGoBack = canGoBackValue
+            }
+
+            override fun onCanGoForward(session: GeckoSession, canGoForwardValue: Boolean) {
+              canGoForward = canGoForwardValue
+            }
+
+            override fun onLocationChange(
+              session: GeckoSession,
+              location: String?,
+              perms: MutableList<GeckoSession.PermissionDelegate.ContentPermission>,
+              hasUserGesture: Boolean
+            ) {
+              if (!location.isNullOrBlank()) currentUrl = location
+            }
+          }
+
+          geckoSession.progressDelegate = object : GeckoSession.ProgressDelegate {
+            override fun onProgressChange(session: GeckoSession, newProgress: Int) {
+              progress = newProgress
+            }
+
+            override fun onPageStart(session: GeckoSession, startUrl: String) {
+              progress = 5
+            }
+
+            override fun onPageStop(session: GeckoSession, success: Boolean) {
+              progress = 100
+            }
+          }
+
+          geckoSession.contentDelegate = object : GeckoSession.ContentDelegate {
+            override fun onTitleChange(session: GeckoSession, title: String?) {
+              pageTitle = title ?: loginText
+            }
+
+            override fun onCrash(session: GeckoSession) {
+              progress = 100
+            }
+          }
+
+          geckoSession.open(runtime)
+          view.setSession(geckoSession)
+          geckoSession.load(GeckoSession.Loader().uri(uiState.loginUrl))
+          session = geckoSession
+          geckoView = view
+          view
         },
         modifier = Modifier.fillMaxSize()
       )

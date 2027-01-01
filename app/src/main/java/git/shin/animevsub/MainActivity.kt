@@ -55,7 +55,7 @@ import git.shin.animevsub.ui.components.dialogs.DonationDialog
 import git.shin.animevsub.ui.components.dialogs.UpdateDialog
 import git.shin.animevsub.ui.navigation.Screen
 import git.shin.animevsub.ui.theme.AnimeVsubTheme
-import git.shin.animevsub.ui.theme.isChristmasSeason
+import git.shin.animevsub.ui.theme.resolveHolidayTheme
 import git.shin.animevsub.utils.CloudflareManager
 import git.shin.animevsub.utils.UpdateManager
 import git.shin.animevsub.worker.NotificationSyncWorker
@@ -237,12 +237,8 @@ class MainActivity : ComponentActivity() {
 
       val appLanguage by preferencesManager.appLanguage.collectAsState(initial = null)
       val dynamicColor by preferencesManager.dynamicColor.collectAsState(initial = false)
-      val christmasSetting by preferencesManager.christmasTheme.collectAsState(initial = "auto")
-      val christmasTheme = when (christmasSetting) {
-        "on" -> true
-        "off" -> false
-        else -> isChristmasSeason()
-      }
+      val holidaySetting by preferencesManager.holidayTheme.collectAsState(initial = "auto")
+      val holidayTheme = resolveHolidayTheme(holidaySetting)
 
       val adsEnabled by preferencesManager.adsEnabled.collectAsState(initial = true)
       LaunchedEffect(adsEnabled) {
@@ -329,7 +325,7 @@ class MainActivity : ComponentActivity() {
         }
       }
 
-      AnimeVsubTheme(dynamicColor = dynamicColor, christmas = christmasTheme) {
+      AnimeVsubTheme(dynamicColor = dynamicColor, holidayTheme = holidayTheme) {
         Surface(modifier = Modifier.fillMaxSize()) {
           if (isAppActive) {
             val navController = rememberNavController()
@@ -419,15 +415,9 @@ class MainActivity : ComponentActivity() {
           bypassUrl?.let { url ->
             CloudflareBypassDialog(
               url = url,
-              userAgent = cloudflareManager.currentUserAgent(),
               onResult = {
                 MainScope().launch {
                   cloudflareManager.onBypassCompleted(url)
-                }
-              },
-              onUserAgent = { ua ->
-                MainScope().launch {
-                  cloudflareManager.updateUserAgent(ua)
                 }
               },
               onDismiss = {

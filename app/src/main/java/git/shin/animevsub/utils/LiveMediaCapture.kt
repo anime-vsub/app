@@ -1,22 +1,14 @@
 package git.shin.animevsub.utils
 
 import android.content.Context
-import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Base64
 import android.util.Log
+import android.view.View
 import android.view.ViewGroup
-import android.webkit.ConsoleMessage
-import android.webkit.CookieManager
-import android.webkit.WebChromeClient
-import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
-import android.webkit.WebSettings
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
@@ -27,13 +19,6 @@ import androidx.media3.exoplayer.hls.DefaultHlsDataSourceFactory
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.hls.playlist.DefaultHlsPlaylistTracker
 import androidx.media3.exoplayer.hls.playlist.HlsPlaylistTracker
-import androidx.webkit.JavaScriptReplyProxy
-import androidx.webkit.WebMessageCompat
-import androidx.webkit.UserAgentMetadata
-import androidx.webkit.WebSettingsCompat
-import androidx.webkit.WebViewCompat
-import androidx.webkit.WebViewFeature
-import git.shin.animevsub.data.remote.api_hidden.RustCore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -57,6 +42,11 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.ceil
 import okhttp3.Dns
+import org.mozilla.geckoview.GeckoResult
+import org.mozilla.geckoview.GeckoSession
+import org.mozilla.geckoview.GeckoSessionSettings
+import org.mozilla.geckoview.GeckoView
+import org.mozilla.geckoview.WebExtension
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
@@ -85,7 +75,7 @@ class LiveMediaCapture private constructor(
     private const val STARTUP_SETTLE_MS = 1_200L
     private const val PLAYLIST_STUCK_COEFFICIENT = 1.0e9
     private const val STALL_NUDGE_MS = 8_000L
-    private const val MAX_CHALLENGE_ATTEMPTS = 2
+    private const val MAX_CHALLENGE_ATTEMPTS = 3
     private val SINGLE_RANGE_WITH_START = Regex("""bytes=\d+-\d*""")
 
     private fun parseContentRangeStart(value: String?): Long? {
@@ -303,6 +293,36 @@ class LiveMediaCapture private constructor(
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
   private val playerHost = runCatching { URL(playerUrl).host }.getOrNull()
   private val playerPath = runCatching { Uri.parse(playerUrl).path }.getOrNull()
+  private val wrapperHost: String? = runCatching { URL(baseUrl.orEmpty()).host }.getOrNull()
+    ?.takeIf { it.isNotBlank() } ?: playerHost
+
+  private val nextPath: String? = runCatching {
+    Uri.parse(playerUrl).getQueryParameter("nextUrl")
+  }.getOrNull()
+    ?.let { runCatching { URL(it) }.getOrNull() }
+    ?.takeIf { url -> wrapperHost != null && url.host.equals(wrapperHost, ignoreCase = true) }
+    ?.let { url ->
+      val path = url.path.orEmpty().ifEmpty { "/" }
+      val query = url.query?.let { "?$it" }.orEmpty()
+      if (path.startsWith("/__avs")) null else path + query
+    }
+  private val anchorRequestUrl: String? = wrapperHost?.let { host ->
+    "https://$host" + (nextPath ?: "/__avs_anchor__")
+  }
+  private val anchorLoadUrl: String? = anchorRequestUrl?.let {
+    GeckoCaptureExtension.markCaptureFragment(it, "live")
+  }
+  private val markedPlayerUrl: String = GeckoCaptureExtension.markCaptureFragment(playerUrl, "live")
+  private var anchorOverrideUrl: String? = null
+  private var localPage: GeckoLocalHtmlPage? = null
+
+  private class LivePortInfo(val port: WebExtension.Port, url: String?) {
+    @Volatile
+    var pageUrl: String? = url
+
+    @Volatile
+    var top: Boolean? = null
+  }
 
   @Volatile
   private var challengeHandling = false
@@ -315,7 +335,70 @@ class LiveMediaCapture private constructor(
 
   private var challengeAttempts = 0
 
-  private val webView: WebView = createWebView()
+  private val geckoView: GeckoView = GeckoView(context).apply {
+    // SurfaceView-backed GeckoView ignores Compose alpha/clip: its separate
+    // surface punches through the visible player and covers it. Render the
+    // hidden capture session into a TextureView so it stays inside the
+    // 1dp clipped, transparent container.
+    setViewBackend(GeckoView.BACKEND_TEXTURE_VIEW)
+  }
+  private var geckoSession: GeckoSession? = null
+  private val geckoPorts = ConcurrentHashMap<String, LivePortInfo>()
+  private val pendingBuffers = ConcurrentHashMap<String, HashMap<Int, String>>()
+
+  @Volatile
+  private var lastFramePaused = true
+
+  @Volatile
+  private var geckoExtensionReady = false
+
+  private val geckoMessageDelegate = object : WebExtension.MessageDelegate {
+    override fun onMessage(
+      nativeApp: String,
+      message: Any,
+      sender: WebExtension.MessageSender
+    ): GeckoResult<Any>? {
+      val obj = when (message) {
+        is JSONObject -> message
+        is Map<*, *> -> runCatching { JSONObject(message) }.getOrNull()
+        is String -> runCatching { JSONObject(message) }.getOrNull()
+        else -> null
+      }
+      if (obj != null) {
+        runCatching { handleGeckoMessage(obj) }
+          .onFailure { Log.w(TAG, "live gecko message failed: ${it.message}") }
+      } else {
+        Log.w(TAG, "live gecko message ignored class=${message.javaClass.name}")
+      }
+      return null
+    }
+
+    override fun onConnect(port: WebExtension.Port) {
+      val key = System.identityHashCode(port).toString()
+      val info = LivePortInfo(port, port.sender.url)
+      geckoPorts[key] = info
+      port.setDelegate(object : WebExtension.PortDelegate {
+        override fun onPortMessage(message: Any, port: WebExtension.Port) {
+          val obj = when (message) {
+            is JSONObject -> message
+            is Map<*, *> -> runCatching { JSONObject(message) }.getOrNull()
+            is String -> runCatching { JSONObject(message) }.getOrNull()
+            else -> null
+          } ?: return
+          if (obj.optString("type") == "hello") {
+            info.top = obj.optBoolean("top", false)
+            val href = obj.optString("href")
+            if (href.isNotEmpty()) info.pageUrl = href
+          }
+        }
+
+        override fun onDisconnect(port: WebExtension.Port) {
+          geckoPorts.remove(key)
+        }
+      })
+      Log.w(TAG, "live gecko port connected url=${sanitizeUrl(port.sender.url ?: "").take(80)}")
+    }
+  }
 
   /** Bootstrap client used only for DNS-over-HTTPS lookups. */
   private val dohClient: OkHttpClient by lazy {
@@ -396,100 +479,7 @@ class LiveMediaCapture private constructor(
       .build()
   }
 
-  /**
-   * Fetch a media segment through OkHttp with retries.
-   *
-   * The WebView's own network stack intermittently fails these fetches with
-   * net::ERR_FAILED (QUIC/connection resets on the Google CDN). hls.js then
-   * rebuilds its MediaSource and stops requesting fragments, so playback
-   * drains and stalls. Retrying here keeps the page's pipeline alive.
-   */
-  private fun fetchSegmentWithRetry(
-    url: String,
-    headers: Map<String, String>,
-    attempts: Int = 4
-  ): WebResourceResponse? {
-    var lastError: Exception? = null
-    val startedAt = SystemClock.uptimeMillis()
-    for (attempt in 1..attempts) {
-      try {
-        val builder = Request.Builder().url(url).get()
-        headers.forEach { (name, value) ->
-          if (!name.equals("Host", true) && !name.equals("Content-Length", true)) {
-            runCatching { builder.header(name, value) }
-          }
-        }
-        segmentClient.newCall(builder.build()).execute().use { response ->
-          val body = response.body?.bytes() ?: ByteArray(0)
-          if (!response.isSuccessful || body.isEmpty()) {
-            lastError = IOException("HTTP ${response.code} len=${body.size}")
-            if (segmentLogCount.getAndIncrement() < 40) {
-              Log.w(
-                TAG,
-                "live proxy attempt=$attempt code=${response.code} len=${body.size} " +
-                  "ms=${SystemClock.uptimeMillis() - startedAt} url=${sanitizeUrl(url)}"
-              )
-            }
-            return@use
-          }
-          if (segmentLogCount.getAndIncrement() < 40) {
-            val range = headers.entries.firstOrNull {
-              it.key.equals("Range", ignoreCase = true)
-            }?.value.orEmpty()
-            Log.w(
-              TAG,
-              "live proxy ok code=${response.code} len=${body.size} " +
-                "ms=${SystemClock.uptimeMillis() - startedAt} range=${range.take(40)} " +
-                "url=${sanitizeUrl(url)}"
-            )
-          }
-          val responseHeaders = linkedMapOf(
-            "content-type" to (response.header("content-type") ?: "application/octet-stream"),
-            "cache-control" to "no-store",
-            "access-control-allow-origin" to "*",
-            "access-control-allow-headers" to "*"
-          )
-          response.header("content-range")?.let { responseHeaders["content-range"] = it }
-          response.header("accept-ranges")?.let { responseHeaders["accept-ranges"] = it }
-          val rawStream = ByteArrayInputStream(body)
-          val outHeaders = linkedMapOf(
-            "content-type" to responseHeaders["content-type"],
-            "cache-control" to "no-store",
-            "access-control-allow-origin" to "*",
-            "access-control-allow-headers" to "*",
-            "access-control-expose-headers" to "Content-Length, Content-Range",
-            "content-length" to body.size.toString()
-          )
-          response.header("content-range")?.let { outHeaders["content-range"] = it }
-          response.header("accept-ranges")?.let { outHeaders["accept-ranges"] = it }
-          return WebResourceResponse(
-            responseHeaders["content-type"],
-            null,
-            response.code,
-            if (response.code == 206) "Partial Content" else "OK",
-            outHeaders,
-            rawStream
-          )
-        }
-      } catch (e: Exception) {
-        lastError = e
-        if (segmentLogCount.getAndIncrement() < 40) {
-          Log.w(
-            TAG,
-            "live proxy attempt=$attempt err=${e.javaClass.simpleName}:${e.message} " +
-              "ms=${SystemClock.uptimeMillis() - startedAt} url=${sanitizeUrl(url)}"
-          )
-        }
-      }
-      if (attempt < attempts) {
-        runCatching { Thread.sleep(300L * attempt) }
-      }
-    }
-    Log.w(TAG, "live segment retry exhausted ${sanitizeUrl(url).take(80)} ${lastError?.message}")
-    return null
-  }
-
-  val view: WebView get() = webView
+  val view: View get() = geckoView
 
   /** Real episode page to open in Chrome when the embedded WebView is blocked. */
   val watchUrl: String = runCatching {
@@ -536,8 +526,8 @@ class LiveMediaCapture private constructor(
       }
       if (solved) {
         Log.w(TAG, "live challenge solved; reloading capture page")
-        runCatching { CookieManager.getInstance().flush() }
-        runCatching { webView.reload() }
+        challengeAttempts = 0
+        runCatching { geckoSession?.reload() }
       } else {
         Log.w(TAG, "live challenge bypass cancelled or failed")
         challengeDismissed = true
@@ -547,97 +537,11 @@ class LiveMediaCapture private constructor(
     }
   }
 
-  private fun createWebView(): WebView {
-    val host = runCatching { URL(playerUrl).host }.getOrNull()
-      ?: throw IllegalStateException("Invalid player URL host")
-    // The wrapper must sit on the site origin, not the player host. The
-    // provider edge binds the session to the embedding page: a wrapper on
-    // the player host makes every segment fetch fail (ERR_FAILED) and the
-    // player silently falls back to an audio-only SourceBuffer.
-    val wrapperHost = runCatching { URL(baseUrl.orEmpty()).host }.getOrNull()
-      ?.takeIf { it.isNotBlank() } ?: host
-    // Serve the wrapper at the real page path embedded in the player URL
-    // (nextUrl) so the provider edge sees the same Referer it expects from
-    // the site. The wrapper is still local HTML; the real site page is never
-    // loaded. Using a synthetic /__avs_anchor__ path makes the edge fall back
-    // to an audio-only stream on some sessions.
-    val nextPath = runCatching {
-      Uri.parse(playerUrl).getQueryParameter("nextUrl")
-    }.getOrNull()
-      ?.let { runCatching { URL(it) }.getOrNull() }
-      ?.takeIf { it.host.equals(wrapperHost, ignoreCase = true) }
-      ?.let { url ->
-        val path = url.path.orEmpty().ifEmpty { "/" }
-        val query = url.query?.let { "?$it" }.orEmpty()
-        if (path.startsWith("/__avs")) null else path + query
-      }
-    val anchorUrl = "https://$wrapperHost" + (nextPath ?: "/__avs_anchor__")
-
-    // The provider's init script rejects debuggable WebView sessions and
-    // returns unusable seg-keys, so always disable WebView debugging.
-    WebView.setWebContentsDebuggingEnabled(false)
-    val wv = WebView(context)
-    wv.settings.javaScriptEnabled = true
-    wv.settings.domStorageEnabled = true
-    wv.settings.mediaPlaybackRequiresUserGesture = false
-    wv.settings.blockNetworkImage = false
-    wv.settings.cacheMode = WebSettings.LOAD_DEFAULT
-    applyAndroidChromeUserAgent(context, wv.settings)
-
-    if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
-      val origins = setOf(
-        "https://$host",
-        "http://$host",
-        "https://$wrapperHost",
-        "http://$wrapperHost"
-      )
-      runCatching {
-        WebViewCompat.addWebMessageListener(
-          wv,
-          "avsCapture",
-          origins,
-          object : WebViewCompat.WebMessageListener {
-            override fun onPostMessage(
-              view: WebView,
-              message: WebMessageCompat,
-              sourceOrigin: Uri,
-              isMainFrame: Boolean,
-              replyProxy: JavaScriptReplyProxy
-            ) {
-              handleWebMessage(view, message)
-            }
-          }
-        )
-      }.onFailure { Log.w(TAG, "live addWebMessageListener failed: ${it.message}") }
-    } else {
-      Log.w(TAG, "live WEB_MESSAGE_LISTENER unsupported")
-    }
-    if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_ARRAY_BUFFER)) {
-      Log.w(TAG, "live WEB_MESSAGE_ARRAY_BUFFER unsupported")
-    }
-    Log.w(TAG, "live web message listener installed")
-
-    wv.webChromeClient = object : WebChromeClient() {
-      override fun onConsoleMessage(msg: ConsoleMessage?): Boolean {
-        val text = msg?.message().orEmpty()
-        if (text.startsWith("AVS_MSE ") || text.startsWith("AVS_LIVE ")) {
-          Log.w(TAG, sanitizeText(text).take(700))
-        } else if (msg?.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
-          Log.w(
-            TAG,
-            "live console ${sanitizeUrl(msg.sourceId()).take(80)}:${msg.lineNumber()} " +
-              sanitizeText(text).take(300)
-          )
-        }
-        return true
-      }
-    }
-    CookieManager.getInstance().setAcceptThirdPartyCookies(wv, true)
-
-    val safeUrl = playerUrl.replace("&", "&amp;").replace("\"", "%22")
-    // The iframe is cross-origin now, so the wrapper cannot touch its
-    // document. It keeps the last state the frame posted and relays
-    // commands back with postMessage (see avs-frame-control.js).
+  private fun buildWrapperHtml(): String {
+    val safeUrl = markedPlayerUrl.replace("&", "&amp;").replace("\"", "%22")
+    // The iframe is cross-origin, so the wrapper cannot touch its document.
+    // It keeps the last state the frame posted and relays commands over
+    // postMessage (see avs-frame-control.js).
     val wrapperScript =
       "<script>" +
         "window.__avsFrameState=null;window.__avsMsgCount=0;" +
@@ -653,123 +557,110 @@ class LiveMediaCapture private constructor(
         "if(f&&f.contentWindow)f.contentWindow.postMessage({__avsBridgeReply:s},'*');" +
         "};" +
         "</script>"
-    val wrapperHtml =
-      "<html><head><meta name=\"viewport\" content=\"width=device-width\">$wrapperScript</head>" +
-        "<body style=\"margin:0;background:#000\">" +
-        "<iframe id=\"avs-frame\" src=\"$safeUrl\" allow=\"autoplay; fullscreen\" " +
-        "style=\"position:fixed;left:0;top:0;width:100%;height:100%;border:0\" allowfullscreen></iframe>" +
-        "</body></html>"
+    return "<html><head><meta charset=\"utf-8\">" +
+      "<meta name=\"viewport\" content=\"width=device-width\">$wrapperScript</head>" +
+      "<body style=\"margin:0;background:#000\">" +
+      "<iframe id=\"avs-frame\" src=\"$safeUrl\" allow=\"autoplay; fullscreen\" " +
+      "style=\"position:fixed;left:0;top:0;width:100%;height:100%;border:0\" allowfullscreen></iframe>" +
+      "</body></html>"
+  }
 
-    val blockedUrls = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
-    var blockedLogged = 0
-    wv.webViewClient = object : WebViewClient() {
-      override fun shouldInterceptRequest(
-        view: WebView?,
-        request: WebResourceRequest?
-      ): WebResourceResponse? {
-        val u = request?.url?.toString() ?: return null
-        if (request.isForMainFrame && u == anchorUrl) {
-          return WebResourceResponse(
-            "text/html",
-            "utf-8",
-            200,
-            "OK",
-            mapOf("Cache-Control" to "no-store"),
-            wrapperHtml.toByteArray(Charsets.UTF_8).inputStream()
-          )
+  private fun startGecko() {
+    val runtime = GeckoRuntimeProvider.get(context)
+    val settings = GeckoSessionSettings.Builder()
+      .userAgentMode(GeckoSessionSettings.USER_AGENT_MODE_DESKTOP)
+      .viewportMode(GeckoSessionSettings.VIEWPORT_MODE_DESKTOP)
+      .allowJavascript(true)
+      .useTrackingProtection(false)
+      .suspendMediaWhenInactive(false)
+    val session = GeckoSession(settings.build())
+    geckoSession = session
+    session.permissionDelegate = GeckoPermissions.permissive
+    session.navigationDelegate = object : GeckoSession.NavigationDelegate {
+      override fun onLocationChange(
+        session: GeckoSession,
+        url: String?,
+        perms: MutableList<GeckoSession.PermissionDelegate.ContentPermission>,
+        hasUserGesture: Boolean
+      ) {
+        if (url != null) {
+          Log.w(TAG, "live gecko location ${sanitizeUrl(url).take(120)}")
         }
-        val headers = request.requestHeaders.orEmpty()
-        val accept = headers.entries.firstOrNull {
-          it.key.equals("Accept", ignoreCase = true)
-        }?.value.orEmpty()
-        val dest = headers.entries.firstOrNull {
-          it.key.equals("Sec-Fetch-Dest", ignoreCase = true)
-        }?.value.orEmpty()
-        val lowerU = u.lowercase(Locale.US)
-        val isPlayerHost = runCatching { Uri.parse(u).host == host }.getOrDefault(false)
-        val interesting = lowerU.contains("/playlist/") ||
-          lowerU.contains("/seg-key/") ||
-          lowerU.contains("/hls/") ||
-          lowerU.contains("/chunks/") ||
-          lowerU.contains("/sw.js") ||
-          lowerU.contains(".m3u8") ||
-          lowerU.contains(".ts") ||
-          lowerU.contains("/player/") ||
-          (isPlayerHost && !lowerU.contains("/static/"))
-        if (interesting) {
-          if (mediaRequestCount.getAndIncrement() < 120) {
-            Log.w(
-              TAG,
-              "live req ${request?.method} ${sanitizeUrl(u)} dest=${dest.take(20)} " +
-                "accept=${accept.take(24)} cookie=${headers.keys.any { it.equals("Cookie", true) }}"
-            )
-          }
-        }
+      }
+
+      override fun onLoadError(
+        session: GeckoSession,
+        uri: String?,
+        error: org.mozilla.geckoview.WebRequestError
+      ): GeckoResult<String>? {
+        val url = uri.orEmpty()
+        Log.w(
+          TAG,
+          "live gecko neterr url=${sanitizeUrl(url).take(120)} " +
+            "code=${error.code} cat=${error.category}"
+        )
+        if (isPlayerDocumentUrl(url)) onChallengeDetected("neterr:${error.code}")
         return null
       }
-
-      override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-        super.onPageStarted(view, url, favicon)
-        Log.w(TAG, "live pageStarted ${sanitizeUrl(url).take(120)}")
+    }
+    session.progressDelegate = object : GeckoSession.ProgressDelegate {
+      override fun onProgressChange(session: GeckoSession, progress: Int) {}
+      override fun onPageStart(session: GeckoSession, url: String) {
+        Log.w(TAG, "live gecko pageStart ${sanitizeUrl(url).take(100)}")
       }
-
-      override fun onPageFinished(view: WebView?, url: String?) {
-        super.onPageFinished(view, url)
-        Log.w(TAG, "live pageFinished ${sanitizeUrl(url).take(120)}")
-      }
-
-      override fun onReceivedError(
-        view: WebView?,
-        request: WebResourceRequest?,
-        error: android.webkit.WebResourceError?
-      ) {
-        super.onReceivedError(view, request, error)
-        val u = request?.url?.toString().orEmpty()
-        if (blockedUrls.remove(u)) return
-        Log.w(
-          TAG,
-          "live neterr main=${request?.isForMainFrame} url=${sanitizeUrl(u).take(120)} " +
-            "code=${error?.errorCode} desc=${sanitizeText(error?.description?.toString()).take(160)}"
-        )
-        if (isPlayerDocumentUrl(u)) {
-          onChallengeDetected("neterr:${error?.errorCode}")
-        }
-      }
-
-      override fun onReceivedHttpError(
-        view: WebView?,
-        request: WebResourceRequest?,
-        errorResponse: WebResourceResponse?
-      ) {
-        super.onReceivedHttpError(view, request, errorResponse)
-        val u = request?.url?.toString().orEmpty()
-        if (blockedUrls.remove(u)) return
-        Log.w(
-          TAG,
-          "live httperr main=${request?.isForMainFrame} url=${sanitizeUrl(u).take(130)} " +
-            "status=${errorResponse?.statusCode}"
-        )
-        val status = errorResponse?.statusCode ?: 0
-        if (isPlayerDocumentUrl(u) &&
-          (status == 401 || status == 403 || status == 429 || status == 503)
-        ) {
-          onChallengeDetected("http:$status")
-        }
+      override fun onPageStop(session: GeckoSession, success: Boolean) {
+        Log.w(TAG, "live gecko pageStop success=$success")
       }
     }
+    session.contentDelegate = object : GeckoSession.ContentDelegate {
+      override fun onTitleChange(session: GeckoSession, title: String?) {
+        Log.w(TAG, "live gecko title ${sanitizeText(title.orEmpty()).take(100)}")
+      }
+      override fun onCrash(session: GeckoSession) {
+        Log.w(TAG, "live gecko content process crashed")
+      }
+    }
+    session.open(runtime)
+    geckoView.setSession(session)
 
-    val widthSpec = android.view.View.MeasureSpec.makeMeasureSpec(1280, android.view.View.MeasureSpec.EXACTLY)
-    val heightSpec = android.view.View.MeasureSpec.makeMeasureSpec(720, android.view.View.MeasureSpec.EXACTLY)
-    wv.measure(widthSpec, heightSpec)
-    wv.layout(0, 0, 1280, 720)
-    wv.loadUrl(anchorUrl)
-    return wv
+    GeckoCaptureExtension.ensure(runtime) { ext ->
+      geckoExtensionReady = ext != null
+      if (ext != null) {
+        session.webExtensionController.setMessageDelegate(ext, geckoMessageDelegate, "avs")
+      }
+      Log.w(TAG, "live gecko extension ready")
+      if (closed.get()) return@ensure
+      val wrapperHtml = buildWrapperHtml()
+      val requestUrl = anchorRequestUrl
+      val loadUrl = anchorLoadUrl
+      scope.launch {
+        if (requestUrl != null && loadUrl != null) {
+          val installed = GeckoCookieStore.awaitPageOverride(requestUrl, wrapperHtml, 3_000L)
+          if (closed.get()) {
+            if (installed) GeckoCookieStore.clearPageOverride(requestUrl)
+            return@launch
+          }
+          if (installed) {
+            anchorOverrideUrl = requestUrl
+            Log.w(TAG, "live gecko loading wrapper url=${sanitizeUrl(loadUrl).take(120)}")
+            session.load(GeckoSession.Loader().uri(loadUrl))
+            return@launch
+          }
+        }
+        val local = GeckoLocalHtmlPage(wrapperHtml)
+        localPage = local
+        val localUrl = GeckoCaptureExtension.markCaptureQuery(local.url, "live")
+        Log.w(TAG, "live gecko loading local wrapper url=$localUrl")
+        session.load(GeckoSession.Loader().uri(localUrl))
+      }
+    }
   }
 
   private fun open() {
     workDir.mkdirs()
     sessions[sessionId] = this
     Log.w(TAG, "live session=$sessionId created host=${runCatching { URL(playerUrl).host }.getOrNull()}")
+    startGecko()
   }
 
   fun onViewAttached() {
@@ -779,8 +670,8 @@ class LiveMediaCapture private constructor(
   }
 
   fun detachView() {
-    val parent = webView.parent as? ViewGroup
-    parent?.removeView(webView)
+    val parent = geckoView.parent as? ViewGroup
+    parent?.removeView(geckoView)
   }
 
   private fun startPolling() {
@@ -796,54 +687,51 @@ class LiveMediaCapture private constructor(
     mainHandler.postDelayed(runnable, 700L)
   }
 
-  private fun evalControl(js: String, callback: ((String?) -> Unit)? = null) {
+  private fun sendGeckoCommand(cmd: String, arg: Any? = null) {
     if (closed.get()) return
+    val msg = JSONObject().put("type", "cmd").put("cmd", cmd)
+    if (arg != null) msg.put("arg", arg)
     mainHandler.post {
       if (closed.get()) return@post
-      runCatching {
-        webView.evaluateJavascript(js) { raw -> callback?.invoke(cloudflare.unquoteJson(raw)) }
+      val topPorts = geckoPorts.values.filter { it.top == true }
+      val targets = if (topPorts.isNotEmpty()) topPorts else geckoPorts.values.toList()
+      targets.forEach { info ->
+        runCatching { info.port.postMessage(JSONObject(msg.toString())) }
       }
     }
   }
 
   fun ensurePlaying() {
     if (closed.get()) return
-    evalControl("window.__avsCmd&&window.__avsCmd('play');'ok'")
+    sendGeckoCommand("play")
   }
   private fun pollState() {
     if (closed.get()) return
     pollCount++
-    evalControl(
-      "JSON.stringify({s:window.__avsFrameState||null,cmd:typeof window.__avsCmd," +
-        "msgs:window.__avsMsgCount||0,ctl:!!window.__avsFrameControlInstalled})"
-    ) { result ->
-      if (closed.get()) return@evalControl
-      val now = SystemClock.uptimeMillis()
-      if (pollCount <= 6 || now - lastPollLogAt >= 10_000L) {
-        lastPollLogAt = now
-        Log.w(
-          TAG,
-          "live state tracks=${tracks.size} bytes=$totalBytes " + sanitizeText(result).take(400)
-        )
-      }
-      // Nudge the frame to play whenever it reports a paused, ready element.
-      val parsed = runCatching { JSONObject(result ?: "{}") }.getOrNull()
-      val video = parsed?.optJSONObject("s")?.optJSONObject("video")
-      if (video != null && video.optBoolean("paused", true) && video.optInt("ready", 0) > 0) {
-        ensurePlaying()
-      }
-      // The page's own hls.js stops requesting fragments after a failed
-      // segment fetch, and timers inside the hidden frame are throttled, so
-      // the stall is detected here from the last reported element state and
-      // nudged with a seek to make it load again.
-      if (elementWaiting && lastChunkAt > 0L) {
-        val sinceChunk = now - lastChunkAt
-        if (sinceChunk > STALL_NUDGE_MS && now - lastNudgeAt > STALL_NUDGE_MS) {
-          lastNudgeAt = now
-          nudgeCount++
-          Log.w(TAG, "live stall nudge=$nudgeCount pos=$elementTime sinceChunk=$sinceChunk")
-          evalControl("window.__avsCmd&&window.__avsCmd('seek',$elementTime);'nudge'")
-        }
+    val now = SystemClock.uptimeMillis()
+    if (pollCount <= 6 || now - lastPollLogAt >= 10_000L) {
+      lastPollLogAt = now
+      Log.w(
+        TAG,
+        "live state tracks=${tracks.size} bytes=$totalBytes ready=$elementReady " +
+          "time=$elementTime paused=$lastFramePaused ports=${geckoPorts.size}"
+      )
+    }
+    // Nudge the frame to play whenever it reports a paused, ready element.
+    if (lastFramePaused && elementReady > 0) {
+      ensurePlaying()
+    }
+    // The page's own hls.js stops requesting fragments after a failed
+    // segment fetch, and timers inside the hidden frame are throttled, so
+    // the stall is detected here from the last reported element state and
+    // nudged with a seek to make it load again.
+    if (elementWaiting && lastChunkAt > 0L) {
+      val sinceChunk = now - lastChunkAt
+      if (sinceChunk > STALL_NUDGE_MS && now - lastNudgeAt > STALL_NUDGE_MS) {
+        lastNudgeAt = now
+        nudgeCount++
+        Log.w(TAG, "live stall nudge=$nudgeCount pos=$elementTime sinceChunk=$sinceChunk")
+        sendGeckoCommand("seek", elementTime)
       }
     }
   }
@@ -855,21 +743,63 @@ class LiveMediaCapture private constructor(
     if (last != null && now - last < 2500L) return
     requestedSeeks[startSec] = now
     Log.w(TAG, "live seek page target=$startSec")
-    evalControl("window.__avsCmd&&window.__avsCmd('seek',$startSec);'seek'")
+    sendGeckoCommand("seek", startSec)
   }
 
-  private fun handleWebMessage(view: WebView, message: WebMessageCompat) {
-    if (message.type == WebMessageCompat.TYPE_STRING) {
-      val text = message.data.orEmpty()
-      if (text.startsWith("AVS_FETCH ")) {
-        handleSegmentBridge(view, text.removePrefix("AVS_FETCH "))
-      } else {
-        text.takeIf { it.isNotEmpty() }?.let { handleReport(it) }
+  private fun handleBufMessage(obj: JSONObject) {
+    val id = obj.optString("id")
+    if (id.isEmpty()) return
+    val seq = obj.optInt("seq", 0)
+    val total = obj.optInt("total", 1).coerceAtLeast(1)
+    val part = obj.optString("b64")
+    val parts = pendingBuffers.computeIfAbsent(id) { HashMap() }
+    parts[seq] = part
+    if (parts.size >= total) {
+      pendingBuffers.remove(id)
+      val joined = buildString {
+        for (i in 0 until total) {
+          append(parts[i].orEmpty())
+        }
       }
-      return
+      val bytes = runCatching { Base64.decode(joined, Base64.DEFAULT) }.getOrNull() ?: return
+      handleCaptureBytes(bytes)
     }
-    if (message.type != WebMessageCompat.TYPE_ARRAY_BUFFER) return
-    val bytes = message.arrayBuffer ?: return
+  }
+
+  private fun handleGeckoMessage(obj: JSONObject) {
+    when (obj.optString("type")) {
+      "text" -> {
+        val text = obj.optString("text")
+        if (text.startsWith("AVS_FETCH ")) {
+          handleSegmentBridge(text.removePrefix("AVS_FETCH "))
+        } else if (text.startsWith("AVS_BUF ")) {
+          val parsed = runCatching { JSONObject(text.removePrefix("AVS_BUF ")) }.getOrNull()
+          if (parsed != null) handleBufMessage(parsed)
+        } else if (text.isNotEmpty()) {
+          handleReport(text)
+        }
+      }
+      "buf" -> handleBufMessage(obj)
+      "state" -> {
+        val state = obj.optJSONObject("state") ?: return
+        val video = state.optJSONObject("video")
+        if (video != null) {
+          elementReady = video.optInt("ready", elementReady)
+          elementTime = video.optDouble("time", elementTime)
+          lastFramePaused = video.optBoolean("paused", true)
+          val duration = video.optDouble("dur", -1.0)
+          if (duration.isFinite() && duration > 0.0) {
+            val changed = kotlin.math.abs(duration - elementDurationSec) > 0.5
+            elementDurationSec = duration
+            if (changed) Log.w(TAG, "live duration full=$duration")
+          }
+          elementWaiting = elementReady < 3
+        }
+      }
+    }
+  }
+
+  private fun handleCaptureBytes(bytes: ByteArray) {
     if (bytes.isEmpty()) return
     if ((bytes[0].toInt() and 0xff) == '{'.code) {
       handleReport(String(bytes, Charsets.UTF_8))
@@ -895,16 +825,13 @@ class LiveMediaCapture private constructor(
     }
   }
 
-  private fun deliverBridgeMessage(view: WebView, msg: String) {
-    runCatching {
-      val quoted = JSONObject.quote(msg)
-      val js =
-        "(function(){var f=document.getElementById('avs-frame');" +
-          "if(!f||!f.contentWindow)return 'noframe';" +
-          "f.contentWindow.postMessage({__avsBridgeReply:$quoted},'*');return 'sent';})()"
-      view.evaluateJavascript(js, null)
-    }.onFailure {
-      Log.w(TAG, "live bridge deliver failed: ${it.javaClass.simpleName}:${it.message}")
+  private fun deliverBridgeMessage(msg: String) {
+    mainHandler.post {
+      geckoPorts.values.forEach { info ->
+        runCatching {
+          info.port.postMessage(JSONObject().put("type", "reply").put("text", msg))
+        }
+      }
     }
   }
 
@@ -914,7 +841,7 @@ class LiveMediaCapture private constructor(
    * shouldInterceptRequest (Chromium applies Range a second time), so the
    * shim asks Kotlin for the bytes and resolves its XHR locally.
    */
-  private fun handleSegmentBridge(view: WebView, payload: String) {
+  private fun handleSegmentBridge(payload: String) {
     scope.launch(Dispatchers.IO) {
       var id = ""
       try {
@@ -959,9 +886,7 @@ class LiveMediaCapture private constructor(
             .put("contentRange", result.third)
             .put("body", encoded.substring(from, to))
           val msg = "AVS_FETCH_RESULT " + out
-          mainHandler.post {
-            deliverBridgeMessage(view, msg)
-          }
+          mainHandler.post { deliverBridgeMessage(msg) }
         }
       } catch (e: Exception) {
         if (segmentLogCount.getAndIncrement() < 40) {
@@ -975,7 +900,7 @@ class LiveMediaCapture private constructor(
           .put("ok", false)
           .put("error", e.message ?: e.javaClass.simpleName)
         val msg = "AVS_FETCH_RESULT " + out
-        mainHandler.post { deliverBridgeMessage(view, msg) }
+        mainHandler.post { deliverBridgeMessage(msg) }
       }
     }
   }
@@ -1415,9 +1340,14 @@ class LiveMediaCapture private constructor(
     scope.cancel()
     writer.shutdownNow()
     mainHandler.post {
-      runCatching { webView.stopLoading() }
+      runCatching { geckoSession?.close() }
+      runCatching { geckoView.releaseSession() }
       runCatching { detachView() }
-      runCatching { webView.destroy() }
+      geckoPorts.clear()
+      anchorOverrideUrl?.let { GeckoCookieStore.clearPageOverride(it) }
+      anchorOverrideUrl = null
+      runCatching { localPage?.close() }
+      localPage = null
     }
     val chunks = tracks.values.sumOf { it.entries.size }
     Log.w(TAG, "live session=$sessionId released tracks=${tracks.size} chunks=$chunks bytes=$totalBytes")
@@ -1608,72 +1538,4 @@ class LiveMediaCapture private constructor(
 
     override fun getResponseHeaders(): Map<String, List<String>> = emptyMap()
   }
-}
-
-/**
- * Android WebView skips to the requested Range start again when reading an
- * intercepted 206 response body. Prefix the already-sliced body so the
- * WebView's skip consumes only this prefix and reads return the real bytes.
- */
-private class SkippedPrefixInputStream(
-  prefixLength: Long,
-  private val body: InputStream
-) : InputStream() {
-  private var prefixRemaining = prefixLength
-
-  override fun available(): Int {
-    val total = prefixRemaining + body.available()
-    if (total > Int.MAX_VALUE) return 0
-    return total.toInt()
-  }
-
-  override fun skip(n: Long): Long {
-    if (n <= 0) return 0
-    if (prefixRemaining == 0L) return body.skip(n)
-    val skipped = minOf(n, prefixRemaining, Int.MAX_VALUE.toLong())
-    prefixRemaining -= skipped
-    return skipped
-  }
-
-  override fun read(): Int = body.read()
-
-  override fun read(b: ByteArray, off: Int, len: Int): Int = body.read(b, off, len)
-
-  override fun close() {
-    body.close()
-  }
-}
-
-private fun applyAndroidChromeUserAgent(context: Context, settings: WebSettings) {
-  val pm = context.packageManager
-  val chromeVersion = runCatching {
-    @Suppress("DEPRECATION")
-    pm.getPackageInfo("com.android.chrome", 0).versionName
-  }.getOrNull()
-  val webViewVersion = WebViewCompat.getCurrentWebViewPackage(context)?.versionName
-  val full = listOfNotNull(chromeVersion, webViewVersion).firstOrNull { it.count { ch -> ch == '.' } >= 3 } ?: "159.0.8154.112"
-  val major = full.substringBefore('.').takeIf { it.isNotEmpty() && it.all(Char::isDigit) } ?: "159"
-  settings.userAgentString =
-    "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$major.0.0.0 Safari/537.36"
-  val brands = listOf(
-    Triple("Google Chrome", major, full),
-    Triple("Not/A)Brand", "8", "8.0.0.0"),
-    Triple("Chromium", major, full)
-  ).map { (brand, brandMajor, brandFull) ->
-    UserAgentMetadata.BrandVersion.Builder()
-      .setBrand(brand)
-      .setMajorVersion(brandMajor)
-      .setFullVersion(brandFull)
-      .build()
-  }
-  val meta = UserAgentMetadata.Builder()
-    .setBrandVersionList(brands)
-    .setFullVersion(full)
-    .setMobile(false)
-    .setPlatform("Android")
-    .setPlatformVersion(android.os.Build.VERSION.RELEASE + ".0.0")
-    .setArchitecture("")
-    .setModel(android.os.Build.MODEL)
-    .build()
-  runCatching { WebSettingsCompat.setUserAgentMetadata(settings, meta) }
 }

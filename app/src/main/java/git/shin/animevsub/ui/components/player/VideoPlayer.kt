@@ -50,7 +50,6 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -167,55 +166,62 @@ private data class BufferConfig(
 // import androidx.mediarouter.app.MediaRouteChooserDialog
 // import androidx.mediarouter.app.MediaRouteControllerDialog
 
+data class VideoPlayerParams(
+  val playerConfig: PlayerConfig?,
+  val poster: String?,
+  val modifier: Modifier = Modifier,
+  val title: String = "",
+  val subtitle: String = "",
+  val isLoading: Boolean = false,
+  val errorMessage: String? = null,
+  val introRange: DoubleRange? = null,
+  val outroRange: DoubleRange? = null,
+  val autoNextEnabled: Boolean = false,
+  val onAutoNextToggle: (Boolean) -> Unit,
+  val onBack: () -> Unit,
+  val onReload: (Long) -> Unit,
+  val onNextEpisode: () -> Unit,
+  val onVideoEnded: () -> Boolean,
+  val onPlaybackFailed: (String) -> Unit,
+  val onCorruptStream: (Long) -> Unit = {},
+  val servers: List<ServerInfo> = emptyList(),
+  val currentServer: ServerInfo? = null,
+  val onServerSelected: (ServerInfo) -> Unit,
+  val displaySeasons: List<DisplaySeason> = emptyList(),
+  val activeDisplaySeasonId: String = "",
+  val onSeasonSelected: (String) -> Unit,
+  val episodes: List<ChapterInfo> = emptyList(),
+  val currentEpisode: ChapterInfo? = null,
+  val onEpisodeSelected: (ChapterInfo, String) -> Unit,
+  val initialPosition: Long = 0L,
+  val onProgressUpdate: (Long, Long) -> Unit,
+  val chapterProgress: Map<String, WatchProgress>,
+  val isFullScreen: Boolean = false,
+  val onFullScreenChange: (Boolean) -> Unit,
+  val isInPipMode: Boolean = false,
+  val onPlayingStateChange: (Boolean) -> Unit,
+  val syncMode: Int = 0,
+  val onSyncModeChange: (Int) -> Unit,
+  val isLocalOnly: Boolean = false,
+  val sleepTimerMinutes: Int,
+  val onSleepTimerChange: (Int) -> Unit,
+  val pauseAfterCurrentEpisode: Boolean,
+  val onPauseAfterCurrentEpisodeChange: (Boolean) -> Unit,
+  val sleepTimerRemainingSeconds: Long,
+  val isEpisodesLoading: Boolean,
+  val onExoPlayerCreated: (ExoPlayer) -> Unit,
+  val onAiSummary: (Long) -> Unit
+)
+
+@Composable
+fun VideoPlayer(params: VideoPlayerParams) {
+  params.VideoPlayerContent()
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
-fun VideoPlayer(
-  playerConfig: PlayerConfig?,
-  poster: String?,
-  modifier: Modifier = Modifier,
-  title: String = "",
-  subtitle: String = "",
-  isLoading: Boolean = false,
-  errorMessage: String? = null,
-  introRange: DoubleRange? = null,
-  outroRange: DoubleRange? = null,
-  autoNextEnabled: Boolean = false,
-  onAutoNextToggle: (Boolean) -> Unit,
-  onBack: () -> Unit,
-  onReload: (Long) -> Unit,
-  onNextEpisode: () -> Unit,
-  onVideoEnded: () -> Boolean,
-  onPlaybackFailed: (String) -> Unit,
-  onCorruptStream: (Long) -> Unit = {},
-  servers: List<ServerInfo> = emptyList(),
-  currentServer: ServerInfo? = null,
-  onServerSelected: (ServerInfo) -> Unit,
-  displaySeasons: List<DisplaySeason> = emptyList(),
-  activeDisplaySeasonId: String = "",
-  onSeasonSelected: (String) -> Unit,
-  episodes: List<ChapterInfo> = emptyList(),
-  currentEpisode: ChapterInfo? = null,
-  onEpisodeSelected: (ChapterInfo, String) -> Unit,
-  initialPosition: Long = 0L,
-  onProgressUpdate: (Long, Long) -> Unit,
-  chapterProgress: Map<String, WatchProgress>,
-  isFullScreen: Boolean = false,
-  onFullScreenChange: (Boolean) -> Unit,
-  isInPipMode: Boolean = false,
-  onPlayingStateChange: (Boolean) -> Unit,
-  syncMode: Int = 0,
-  onSyncModeChange: (Int) -> Unit,
-  isLocalOnly: Boolean = false,
-  sleepTimerMinutes: Int,
-  onSleepTimerChange: (Int) -> Unit,
-  pauseAfterCurrentEpisode: Boolean,
-  onPauseAfterCurrentEpisodeChange: (Boolean) -> Unit,
-  sleepTimerRemainingSeconds: Long,
-  isEpisodesLoading: Boolean,
-  onExoPlayerCreated: (ExoPlayer) -> Unit,
-  onAiSummary: (Long) -> Unit
-) {
+private fun VideoPlayerParams.VideoPlayerContent() {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   val screenState = rememberScreenState()
@@ -767,17 +773,6 @@ fun VideoPlayer(
       pendingRestorePosition = null
       return@LaunchedEffect
     }
-    if (playerData.type.lowercase() == "capture") {
-      exoPlayer.stop()
-      exoPlayer.clearMediaItems()
-      loadedUri = null
-      loadedEpisodeId = null
-      pendingRestorePosition = null
-      return@LaunchedEffect
-    }
-
-    val captureSession: LiveMediaCapture? = null
-
     val dataSourceFactory: DataSource.Factory =
       buildPlayerDataSourceFactory(playerConfig, playerData, captureSession, context)
 
@@ -851,29 +846,6 @@ fun VideoPlayer(
 
   LaunchedEffect(isTV || !isControlsVisible) {
     focusRequester?.requestFocus()
-  }
-
-  if (captureSession != null) {
-    val watchUrl = captureSession.watchUrl
-    LaunchedEffect(captureSession.sessionId) {
-      openExternalWatch(context, watchUrl)
-    }
-    Box(
-      modifier = (if (isFullScreen) Modifier.fillMaxSize() else modifier)
-        .background(Color.Black),
-      contentAlignment = Alignment.Center
-    ) {
-      Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-          text = "Trình phát nhúng không hỗ trợ stream này. Đang mở bằng Chrome...",
-          color = Color.White
-        )
-        Button(onClick = { openExternalWatch(context, watchUrl) }) {
-          Text("Mở bằng Chrome")
-        }
-      }
-    }
-    return
   }
 
   Box(

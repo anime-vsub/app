@@ -492,16 +492,17 @@
     <string name="dns_custom">Custom DNS</string>
     <string name="custom_dns_url">Custom DoH URL</string>
     <string name="custom_dns_url_hint">https://example.com/dns-query</string>
-    <string name="dns_info_webview">Enable DNS in WebView</string>
+    <string name="dns_info_webview">Enable DNS in Browser</string>
     <string name="dns_info_desc">Use selected DoH for internal browser and requests</string>
     <string name="open_system_dns_settings">Open System Private DNS Settings</string>
 
-    <!-- Christmas Theme -->
-    <string name="christmas_theme">Christmas Theme</string>
-    <string name="christmas_theme_desc">Snowfall, festive colors and a greeting banner</string>
-    <string name="christmas_theme_auto">Auto (December)</string>
-    <string name="christmas_theme_on">Always on</string>
-    <string name="christmas_theme_off">Off</string>
+    <!-- Holiday Themes -->
+    <string name="holiday_theme">Holiday Theme</string>
+    <string name="holiday_theme_auto">Auto (seasonal)</string>
+    <string name="holiday_theme_christmas">Christmas</string>
+    <string name="holiday_theme_new_year">New Year</string>
+    <string name="holiday_theme_lunar_new_year">Lunar New Year</string>
+    <string name="holiday_theme_off">Off</string>
     <string name="app_icon_christmas">Christmas</string>
     <string name="christmas_greeting_title">Merry Christmas! 🎄</string>
     <string name="christmas_greeting_subtitle">Wishing you warm anime marathons and cozy nights. Happy holidays!</string>
@@ -511,4 +512,18 @@
     <string name="christmas_banner_badge">3D COLLECTION</string>
     <string name="christmas_banner_cta">Pick a holiday watch</string>
     <string name="christmas_assets_credit">3D Christmas artwork: SVGApp icon set (MIT)</string>
+    <string name="new_year_greeting_title">Happy New Year! 🎆</string>
+    <string name="new_year_greeting_subtitle">Wishing you a joyful new year filled with great anime. Happy celebrating!</string>
+    <string name="new_year_greeting_countdown_title">The new year is almost here! 🎆</string>
+    <string name="new_year_greeting_countdown">Just %1$d days left. Pick something to watch on New Year!</string>
+    <string name="new_year_ribbon_message">Start the new year with great anime 🎬</string>
+    <string name="new_year_banner_badge">NEW YEAR</string>
+    <string name="new_year_banner_cta">Pick a New Year watch</string>
+    <string name="lunar_new_year_greeting_title">Happy Lunar New Year! 🧧</string>
+    <string name="lunar_new_year_greeting_subtitle">Wishing you prosperity, luck and plenty of great anime all year long!</string>
+    <string name="lunar_new_year_greeting_countdown_title">Lunar New Year is coming! 🧧</string>
+    <string name="lunar_new_year_greeting_countdown">Just %1$d days left. Pick a Tết watchlist!</string>
+    <string name="lunar_new_year_ribbon_message">Wishing you luck and prosperity in the new year 🎬</string>
+    <string name="lunar_new_year_banner_badge">TẾT COLLECTION</string>
+    <string name="lunar_new_year_banner_cta">Pick a Tết watch</string>
 </resources>

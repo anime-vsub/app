@@ -480,7 +480,7 @@
     <string name="dns_custom">カスタム DNS</string>
     <string name="custom_dns_url">カスタム DoH URL</string>
     <string name="custom_dns_url_hint">https://example.com/dns-query</string>
-    <string name="dns_info_webview">WebView で DNS を有効にする</string>
+    <string name="dns_info_webview">ブラウザーで DNS を有効にする</string>
     <string name="dns_info_desc">内部ブラウザとリクエストに選択した DoH を使用します</string>
     <string name="open_system_dns_settings">システムのプライベート DNS 設定を開く</string>
     <string name="warp_mode">Cloudflare WARP</string>
@@ -494,12 +494,13 @@
     <string name="warp_reset_desc">Cloudflare WARP に新しいデバイスを登録します</string>
     <string name="stream_expired">ストリームのリンクが期限切れです。再試行をタップして再読み込みしてください。</string>
 
-    <!-- クリスマステーマ -->
-    <string name="christmas_theme">クリスマステーマ</string>
-    <string name="christmas_theme_desc">雪、フェスティブカラー、グリーティングバナー</string>
-    <string name="christmas_theme_auto">自動（12月）</string>
-    <string name="christmas_theme_on">常にオン</string>
-    <string name="christmas_theme_off">オフ</string>
+    <!-- ホリデーテーマ -->
+    <string name="holiday_theme">ホリデーテーマ</string>
+    <string name="holiday_theme_auto">自動（季節）</string>
+    <string name="holiday_theme_christmas">クリスマス</string>
+    <string name="holiday_theme_new_year">元日</string>
+    <string name="holiday_theme_lunar_new_year">旧正月</string>
+    <string name="holiday_theme_off">オフ</string>
     <string name="app_icon_christmas">クリスマス</string>
     <string name="christmas_greeting_title">メリークリスマス！🎄</string>
     <string name="christmas_greeting_subtitle">あったかいアニメマラソンと穏やかな夜を。ハッピーホリデー！</string>
@@ -509,4 +510,18 @@
     <string name="christmas_banner_badge">3D コレクション</string>
     <string name="christmas_banner_cta">ホリデー作品を選ぶ</string>
     <string name="christmas_assets_credit">3D クリスマス素材: SVGApp アイコンセット (MIT)</string>
+    <string name="new_year_greeting_title">あけましておめでとう！🎆</string>
+    <string name="new_year_greeting_subtitle">素敵なアニメとともに、楽しい一年になりますように。</string>
+    <string name="new_year_greeting_countdown_title">もうすぐ新年！🎆</string>
+    <string name="new_year_greeting_countdown">あと%1$d日。新年に観る作品を選びましょう！</string>
+    <string name="new_year_ribbon_message">新年も楽しく視聴を🎬</string>
+    <string name="new_year_banner_badge">新年</string>
+    <string name="new_year_banner_cta">新年作品を選ぶ</string>
+    <string name="lunar_new_year_greeting_title">春節おめでとう！🧧</string>
+    <string name="lunar_new_year_greeting_subtitle">今年一年、幸せと福がたくさん訪れますように。</string>
+    <string name="lunar_new_year_greeting_countdown_title">旧正月が近づいています！🧧</string>
+    <string name="lunar_new_year_greeting_countdown">あと%1$d日。旧正月に観る作品を選びましょう！</string>
+    <string name="lunar_new_year_ribbon_message">新しい一年の幸運を祈って🎬</string>
+    <string name="lunar_new_year_banner_badge">春節コレクション</string>
+    <string name="lunar_new_year_banner_cta">旧正月作品を選ぶ</string>
 </resources>

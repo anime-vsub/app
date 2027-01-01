@@ -54,10 +54,9 @@ import git.shin.animevsub.ui.components.badge.QualityBadge
 import git.shin.animevsub.ui.theme.AccentMain
 import git.shin.animevsub.ui.theme.AccentMainLight
 import git.shin.animevsub.ui.theme.CardBorder
-import git.shin.animevsub.ui.theme.ChristmasGold
-import git.shin.animevsub.ui.theme.ChristmasRed
 import git.shin.animevsub.ui.theme.StarColor
-import git.shin.animevsub.ui.theme.isChristmasThemeActive
+import git.shin.animevsub.ui.theme.HolidayGoldAccent
+import git.shin.animevsub.ui.theme.isHolidayThemeActive
 import kotlinx.coroutines.delay
 import java.util.Locale
 import kotlin.math.absoluteValue
@@ -173,7 +172,7 @@ fun CarouselSection(
               Icon(
                 imageVector = Icons.Default.Star,
                 contentDescription = null,
-                tint = if (isChristmasThemeActive()) ChristmasGold else StarColor,
+                tint = if (isHolidayThemeActive()) HolidayGoldAccent else StarColor,
                 modifier = Modifier.size(14.dp)
               )
               Spacer(modifier = Modifier.width(4.dp))
@@ -212,7 +211,7 @@ fun CarouselSection(
               item.genre.forEach { genre ->
                 val clickable = genre.filters.isNotEmpty()
                 val chipColor = if (clickable) {
-                  if (isChristmasThemeActive()) ChristmasGold else AccentMainLight
+                  if (isHolidayThemeActive()) HolidayGoldAccent else AccentMainLight
                 } else {
                   Color.White.copy(alpha = 0.74f)
                 }
@@ -270,7 +269,7 @@ fun CarouselSection(
             .clip(CircleShape)
             .background(
               if (isSelected) {
-                if (isChristmasThemeActive()) ChristmasRed else AccentMain
+                AccentMain
               } else {
                 Color.White.copy(alpha = 0.24f)
               }

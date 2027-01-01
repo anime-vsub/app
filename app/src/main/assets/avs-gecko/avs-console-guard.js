@@ -1,15 +1,20 @@
-// Document-start console guard for the hidden capture WebView.
+// Document-start console guard for the hidden capture Gecko session.
 //
 // The provider page runs an anti-debug script that caches console methods
 // and uses them as traps: it logs objects with getters/custom toString
-// overrides and times console.table/console.log on a large array. Android
-// WebView's console bridge formats arguments eagerly and is slow on
-// tables, so those checks fire in an unobserved capture WebView. Replace
+// overrides and times console.table/console.log on a large array. Gecko's
+// console bridge formats arguments eagerly and is slow on tables, so those
+// checks fire in an unobserved capture session. Replace
 // the console methods before the page runs so object arguments are never
 // formatted or queried, and tables/clears are cheap no-ops. Only plain
 // primitive strings emitted by our own AVS_ shims are forwarded.
 (function () {
   if (window.__avsConsoleGuard) return;
+  try {
+    var __avsArmed = /[?#&]avs_capture=(?:1|live|render|pv|bypass)(?:&|$)/;
+    if (!__avsArmed.test(String(location.href || "")) &&
+      !__avsArmed.test(String(document.referrer || ""))) return;
+  } catch (e) {}
   window.__avsConsoleGuard = true;
   try {
     var nativeLog = console.log;

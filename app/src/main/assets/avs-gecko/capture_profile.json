@@ -1,0 +1,148 @@
+{
+  "session": {
+    "globals": {
+      "pv": "_avsPv",
+      "sk": "_avsSk",
+      "kw": "_avsKw",
+      "kwT": "_avsKwT",
+      "probeEnv": "_avsProbe.envHash",
+      "harden": "_avsCryptoHarden",
+      "hardenShadow": "_avsCryptoHardenShadow"
+    },
+    "harvestHeaders": [
+      { "global": "_avsPv", "header": "x-avs-pv" },
+      { "global": "_avsSk", "header": "x-avs-sk" },
+      { "global": "_avsKw", "header": "x-avs-kw" },
+      { "global": "_avsProbe.envHash", "header": "x-client-env" }
+    ],
+    "envHeader": "X-Client-Env",
+    "proofHeader": "X-Seg-Proof",
+    "directHeader": "X-Avs-Direct",
+    "directValue": "1"
+  },
+  "playlist": {
+    "urlPatterns": ["/playlist/", "\\.m3u8(?:\\?|#|$)"],
+    "urlGlobals": ["__playlistUrl"],
+    "responseHeaders": [
+      "x-envelope",
+      "x-edge-tag",
+      "x-cache-node",
+      "x-request-trace",
+      "x-proxy-digest",
+      "x-client-env"
+    ],
+    "buildUrlTemplate": "{origin}/playlist/{fileId}/playlist.m3u8?token={token}&fc={fc}&pv={pv}",
+    "playerGlobal": "jwplayer",
+    "playerMethods": ["getPlaylist", "getPlaylistItem", "getConfig"],
+    "playerItemFields": ["file", "src", "sources", "playlist"],
+    "playerPauseMethod": "pause",
+    "playerMuteMethod": "setMute",
+    "pauseIntervalMs": 500,
+    "mediaSelector": "video, audio"
+  },
+  "markers": {
+    "challenge": {
+      "titleIncludes": [
+        "Just a moment",
+        "Attention Required",
+        "Chờ một chút"
+      ],
+      "bodyIncludes": [
+        "<title>just a moment...</title>",
+        "cf-browser-verification",
+        "captcha-placeholder",
+        "xác minh an toàn",
+        "xác minh bảo mật",
+        "xác minh khu vực",
+        "lỗi server",
+        "attention required",
+        "you have been blocked",
+        "error code: 1020",
+        "cf-challenge",
+        "ray-id"
+      ],
+      "errorStatusBodyIncludes": ["cf-challenge", "ray-id"],
+      "edgeBlockStatuses": [403, 429, 503],
+      "edgeBlockHeader": "cf-ray",
+      "responseBodyIncludes": [
+        "<title>just a moment...</title>",
+        "cf-browser-verification",
+        "captcha-placeholder",
+        "xác minh an toàn",
+        "xác minh bảo mật",
+        "xác minh khu vực",
+        "lỗi server",
+        "attention required",
+        "you have been blocked",
+        "error code: 1020"
+      ],
+      "jsRequiredBodyIncludes": ["_cf_chl_opt", "enable javascript"],
+      "needsJsHtmlMarker": "<title></title>",
+      "selectors": [".captcha-placeholder"],
+      "emptyShell": true
+    },
+    "adblock": {
+      "bodyIncludes": [
+        "adblock",
+        "ad-block",
+        "ad blocker",
+        "chặn quảng cáo",
+        "trình chặn quảng cáo",
+        "please whitelist",
+        "disable your blocker"
+      ]
+    }
+  },
+  "captureBlock": {
+    "ruleIds": [991101, 991102, 991103, 991104, 991105],
+    "blockRules": [
+      {
+        "regexFilter": "/hls/",
+        "resourceTypes": ["media", "xmlhttprequest", "other"]
+      },
+      {
+        "regexFilter": "\\.ts(?:\\?|#|$)",
+        "resourceTypes": ["media", "xmlhttprequest", "other"]
+      },
+      {
+        "resourceTypes": ["image", "media", "ping", "websocket"]
+      },
+      {
+        "requestDomains": ["googleusercontent.com"],
+        "resourceTypes": ["image", "media", "xmlhttprequest", "script", "other"]
+      },
+      {
+        "requestDomains": [
+          "googlesyndication.com",
+          "googleadservices.com",
+          "doubleclick.net",
+          "google-analytics.com",
+          "googletagmanager.com",
+          "cloudflareinsights.com"
+        ],
+        "resourceTypes": [
+          "image",
+          "media",
+          "xmlhttprequest",
+          "script",
+          "other",
+          "ping",
+          "websocket"
+        ]
+      }
+    ],
+    "mediaUrlPatterns": ["/hls/", "\\.ts(?:\\?|#|$)"],
+    "imageUrlPatterns": ["\\.(png|jpe?g|webp|gif|avif|svg)(?:\\?|#|$)"],
+    "imageAcceptPrefixes": ["image/"],
+    "imageDestinations": ["image"],
+    "blockedAssetHosts": ["googleusercontent.com"],
+    "adDomains": [
+      "googlesyndication.com",
+      "googleadservices.com",
+      "doubleclick.net",
+      "google-analytics.com",
+      "googletagmanager.com",
+      "cloudflareinsights.com"
+    ]
+  }
+}

@@ -32,8 +32,14 @@ import git.shin.animevsub.ui.components.christmas.ChristmasSticker
 import git.shin.animevsub.ui.theme.AccentMain
 import git.shin.animevsub.ui.theme.ChristmasGold
 import git.shin.animevsub.ui.theme.ChristmasRose
+import git.shin.animevsub.ui.theme.HolidayGoldAccent
+import git.shin.animevsub.ui.theme.HolidayTheme
+import git.shin.animevsub.ui.theme.LunarGold
+import git.shin.animevsub.ui.theme.LunarRed
+import git.shin.animevsub.ui.theme.NewYearCyan
+import git.shin.animevsub.ui.theme.NewYearGold
 import git.shin.animevsub.ui.theme.TextPrimary
-import git.shin.animevsub.ui.theme.isChristmasThemeActive
+import git.shin.animevsub.ui.theme.currentHolidayTheme
 
 @Composable
 fun SectionHeader(
@@ -43,8 +49,9 @@ fun SectionHeader(
   onAddClick: (() -> Unit)? = null,
   compactArrow: Boolean = false
 ) {
-  val christmas = isChristmasThemeActive()
-  val actionColor = if (christmas) ChristmasGold else AccentMain
+  val theme = currentHolidayTheme()
+  val holiday = theme != HolidayTheme.NONE
+  val actionColor = if (holiday) HolidayGoldAccent else AccentMain
   Row(
     modifier = modifier
       .fillMaxWidth()
@@ -57,23 +64,54 @@ fun SectionHeader(
       verticalAlignment = Alignment.CenterVertically,
       modifier = Modifier.weight(1f)
     ) {
-      if (christmas) {
-        ChristmasSticker(imageRes = R.drawable.xm_christmas_ornament_bauble, size = 17.dp)
-        Spacer(modifier = Modifier.width(8.dp))
-        Box(
-          modifier = Modifier
-            .width(3.dp)
-            .height(16.dp)
-            .background(
-              Brush.verticalGradient(listOf(ChristmasRose, ChristmasGold)),
-              RoundedCornerShape(2.dp)
-            )
-        )
-        Spacer(modifier = Modifier.width(8.dp))
+      when (theme) {
+        HolidayTheme.CHRISTMAS -> {
+          ChristmasSticker(imageRes = R.drawable.xm_christmas_ornament_bauble, size = 17.dp)
+          Spacer(modifier = Modifier.width(8.dp))
+          Box(
+            modifier = Modifier
+              .width(3.dp)
+              .height(16.dp)
+              .background(
+                Brush.verticalGradient(listOf(ChristmasRose, ChristmasGold)),
+                RoundedCornerShape(2.dp)
+              )
+          )
+          Spacer(modifier = Modifier.width(8.dp))
+        }
+        HolidayTheme.NEW_YEAR -> {
+          Text(text = "✦", color = NewYearGold, fontSize = 16.sp)
+          Spacer(modifier = Modifier.width(8.dp))
+          Box(
+            modifier = Modifier
+              .width(3.dp)
+              .height(16.dp)
+              .background(
+                Brush.verticalGradient(listOf(NewYearGold, NewYearCyan)),
+                RoundedCornerShape(2.dp)
+              )
+          )
+          Spacer(modifier = Modifier.width(8.dp))
+        }
+        HolidayTheme.LUNAR_NEW_YEAR -> {
+          Text(text = "🏮", fontSize = 15.sp)
+          Spacer(modifier = Modifier.width(8.dp))
+          Box(
+            modifier = Modifier
+              .width(3.dp)
+              .height(16.dp)
+              .background(
+                Brush.verticalGradient(listOf(LunarRed, LunarGold)),
+                RoundedCornerShape(2.dp)
+              )
+          )
+          Spacer(modifier = Modifier.width(8.dp))
+        }
+        HolidayTheme.NONE -> Unit
       }
       Text(
         text = title,
-        color = if (christmas) ChristmasGold else TextPrimary,
+        color = if (holiday) HolidayGoldAccent else TextPrimary,
         style = MaterialTheme.typography.titleLarge.copy(
           fontSize = 18.sp,
           lineHeight = 24.sp

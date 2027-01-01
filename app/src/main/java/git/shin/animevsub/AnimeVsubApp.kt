@@ -11,7 +11,8 @@ import coil.decode.ImageDecoderDecoder
 import coil.disk.DiskCache
 import dagger.hilt.android.HiltAndroidApp
 import git.shin.animevsub.ads.AppOpenAdManager
-import git.shin.animevsub.data.remote.WebViewCookieJar
+import git.shin.animevsub.utils.GeckoCookieStore
+import git.shin.animevsub.data.remote.GeckoCookieJar
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
@@ -33,6 +34,7 @@ class AnimeVsubApp :
   override fun onCreate() {
     super.onCreate()
     instance = this
+    GeckoCookieStore.init(this)
     AppIntegrityChecker.checkIntegrity(this)
     AppOpenAdManager.initialize(this)
   }
@@ -55,7 +57,7 @@ class AnimeVsubApp :
       .diskCache(imageDiskCache)
       .okHttpClient {
         OkHttpClient.Builder()
-          .cookieJar(WebViewCookieJar())
+          .cookieJar(GeckoCookieJar())
           .connectTimeout(30, TimeUnit.SECONDS)
           .readTimeout(30, TimeUnit.SECONDS)
           .writeTimeout(30, TimeUnit.SECONDS)

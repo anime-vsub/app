@@ -27,7 +27,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.AcUnit
+import androidx.compose.material.icons.filled.Celebration
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bedtime
@@ -198,6 +198,7 @@ fun AppIconSelector(
 @Composable
 fun SettingsScreen(
   onNavigateBack: () -> Unit,
+  onNavigateToDemoWebView: () -> Unit = {},
   viewModel: SettingsViewModel = hiltViewModel()
 ) {
   val context = LocalContext.current
@@ -348,6 +349,13 @@ fun SettingsScreen(
           }
         )
 
+        MenuItem(
+          icon = Icons.Default.Language,
+          label = "Demo GeckoView",
+          description = "animevietsub.zone — Chrome UA + stealth",
+          onClick = onNavigateToDemoWebView
+        )
+
         SettingsSelector(
           label = stringResource(R.string.screen_transition),
           selectedOption = uiState.screenTransition,
@@ -362,15 +370,18 @@ fun SettingsScreen(
         )
 
         SettingsSelector(
-          label = stringResource(R.string.christmas_theme),
-          selectedOption = uiState.christmasTheme,
-          icon = Icons.Default.AcUnit,
+          label = stringResource(R.string.holiday_theme),
+          selectedOption = uiState.holidayTheme,
+          icon = Icons.Default.Celebration,
           options = listOf(
-            PreferencesManager.CHRISTMAS_THEME_AUTO to stringResource(R.string.christmas_theme_auto),
-            PreferencesManager.CHRISTMAS_THEME_ON to stringResource(R.string.christmas_theme_on),
-            PreferencesManager.CHRISTMAS_THEME_OFF to stringResource(R.string.christmas_theme_off)
+            PreferencesManager.HOLIDAY_THEME_AUTO to stringResource(R.string.holiday_theme_auto),
+            PreferencesManager.HOLIDAY_THEME_CHRISTMAS to stringResource(R.string.holiday_theme_christmas),
+            PreferencesManager.HOLIDAY_THEME_NEW_YEAR to stringResource(R.string.holiday_theme_new_year),
+            PreferencesManager.HOLIDAY_THEME_LUNAR_NEW_YEAR to
+              stringResource(R.string.holiday_theme_lunar_new_year),
+            PreferencesManager.HOLIDAY_THEME_OFF to stringResource(R.string.holiday_theme_off)
           ),
-          onOptionSelected = { viewModel.setChristmasTheme(it) }
+          onOptionSelected = { viewModel.setHolidayTheme(it) }
         )
 
         SettingsToggle(

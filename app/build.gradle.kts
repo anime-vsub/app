@@ -301,7 +301,15 @@ dependencies {
 
   // Core
   implementation("androidx.core:core-ktx:1.15.0")
-  implementation("androidx.webkit:webkit:1.12.1")
+
+  // GeckoView (Firefox engine) for the demo browser
+  implementation("org.mozilla.geckoview:geckoview:146.0.20251217121356") {
+    // GeckoView ships against newer androidx; keep our compileSdk 36 toolchain happy
+    exclude(group = "androidx.core")
+    exclude(group = "androidx.annotation")
+    exclude(group = "androidx.collection")
+    exclude(group = "androidx.lifecycle")
+  }
 
   // Markdown
   implementation("com.github.jeziellago:compose-markdown:0.7.1")

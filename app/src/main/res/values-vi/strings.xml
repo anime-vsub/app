@@ -487,16 +487,17 @@
     <string name="dns_custom">DNS tùy chỉnh</string>
     <string name="custom_dns_url">URL DoH tùy chỉnh</string>
     <string name="custom_dns_url_hint">https://example.com/dns-query</string>
-    <string name="dns_info_webview">Bật DNS trong WebView</string>
+    <string name="dns_info_webview">Bật DNS trong trình duyệt</string>
     <string name="dns_info_desc">Sử dụng DoH đã chọn cho trình duyệt nội bộ và các yêu cầu</string>
     <string name="open_system_dns_settings">Mở cài đặt Private DNS của hệ thống</string>
 
-    <!-- Chủ đề Giáng Sinh -->
-    <string name="christmas_theme">Chủ đề Giáng Sinh</string>
-    <string name="christmas_theme_desc">Tuyết rơi, màu sắc lễ hội và banner chúc mừng</string>
-    <string name="christmas_theme_auto">Tự động (tháng 12)</string>
-    <string name="christmas_theme_on">Bật</string>
-    <string name="christmas_theme_off">Tắt</string>
+    <!-- Chủ đề lễ hội -->
+    <string name="holiday_theme">Chủ đề lễ hội</string>
+    <string name="holiday_theme_auto">Tự động (theo mùa)</string>
+    <string name="holiday_theme_christmas">Giáng Sinh</string>
+    <string name="holiday_theme_new_year">Tết Dương lịch</string>
+    <string name="holiday_theme_lunar_new_year">Tết Âm lịch</string>
+    <string name="holiday_theme_off">Tắt</string>
     <string name="app_icon_christmas">Giáng Sinh</string>
     <string name="christmas_greeting_title">Chúc mừng Giáng Sinh! 🎄</string>
     <string name="christmas_greeting_subtitle">Những đêm cày anime thật ấm áp và trọn vẹn niềm vui. Happy holidays!</string>
@@ -506,4 +507,18 @@
     <string name="christmas_banner_badge">BỘ SƯU TẬP 3D</string>
     <string name="christmas_banner_cta">Chọn phim Giáng Sinh</string>
     <string name="christmas_assets_credit">Hình Giáng Sinh 3D: bộ icon SVGApp (MIT)</string>
+    <string name="new_year_greeting_title">Chúc mừng năm mới! 🎆</string>
+    <string name="new_year_greeting_subtitle">Một năm mới thật nhiều niềm vui và những bộ anime hay đang chờ bạn. Chúc mừng năm mới!</string>
+    <string name="new_year_greeting_countdown_title">Năm mới đang đến gần! 🎆</string>
+    <string name="new_year_greeting_countdown">Chỉ còn %1$d ngày nữa — chọn ngay phim để xem đón năm mới!</string>
+    <string name="new_year_ribbon_message">Chào năm mới với những bộ anime thật hay 🎬</string>
+    <string name="new_year_banner_badge">NĂM MỚI</string>
+    <string name="new_year_banner_cta">Chọn phim đón năm mới</string>
+    <string name="lunar_new_year_greeting_title">Chúc mừng năm mới! 🧧</string>
+    <string name="lunar_new_year_greeting_subtitle">An khang thịnh vượng, vạn sự như ý và thật nhiều niềm vui bên những bộ anime yêu thích!</string>
+    <string name="lunar_new_year_greeting_countdown_title">Tết đang đến gần! 🧧</string>
+    <string name="lunar_new_year_greeting_countdown">Chỉ còn %1$d ngày nữa — chọn ngay phim để xem dịp Tết!</string>
+    <string name="lunar_new_year_ribbon_message">Chúc bạn năm mới an khang, thịnh vượng 🎬</string>
+    <string name="lunar_new_year_banner_badge">BỘ SƯU TẬP TẾT</string>
+    <string name="lunar_new_year_banner_cta">Chọn phim đón Tết</string>
 </resources>

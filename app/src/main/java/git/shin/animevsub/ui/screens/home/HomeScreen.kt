@@ -22,8 +22,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import git.shin.animevsub.R
 import git.shin.animevsub.data.model.SelectedFilter
 import git.shin.animevsub.ui.components.account.HistoryHorizontalList
-import git.shin.animevsub.ui.components.christmas.ChristmasGreetingBanner
-import git.shin.animevsub.ui.components.christmas.daysUntilChristmas
+import git.shin.animevsub.ui.components.holiday.HolidayGreetingSection
 import git.shin.animevsub.ui.components.common.SectionHeader
 import git.shin.animevsub.ui.components.home.CarouselSection
 import git.shin.animevsub.ui.components.home.HomeLoadingSkeleton
@@ -32,7 +31,7 @@ import git.shin.animevsub.ui.components.list.GridAnimeList
 import git.shin.animevsub.ui.components.list.HorizontalAnimeList
 import git.shin.animevsub.ui.components.status.ErrorScreen
 import git.shin.animevsub.utils.ResponsiveUtils
-import git.shin.animevsub.ui.theme.isChristmasThemeActive
+import git.shin.animevsub.ui.theme.isHolidayThemeActive
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -114,24 +113,11 @@ fun HomeScreen(
             )
           }
 
-          // Christmas greeting
-          if (isChristmasThemeActive()) {
+          // Seasonal greeting (Christmas, New Year or Lunar New Year)
+          if (isHolidayThemeActive()) {
             Spacer(modifier = Modifier.height(24.dp))
-            val daysLeft = daysUntilChristmas()
-            ChristmasGreetingBanner(
-              title = if (daysLeft == 0) {
-                stringResource(R.string.christmas_greeting_title)
-              } else {
-                stringResource(R.string.christmas_greeting_countdown_title)
-              },
-              subtitle = if (daysLeft == 0) {
-                stringResource(R.string.christmas_greeting_subtitle)
-              } else {
-                stringResource(R.string.christmas_greeting_countdown, daysLeft)
-              },
-              badge = stringResource(R.string.christmas_banner_badge),
-              action = stringResource(R.string.christmas_banner_cta),
-              onClick = {
+            HolidayGreetingSection(
+              onExplore = {
                 onNavigateToCategory(listOf(SelectedFilter("danh-sach", "all", "Tất cả")))
               }
             )

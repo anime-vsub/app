@@ -20,9 +20,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import git.shin.animevsub.R
-import git.shin.animevsub.ui.components.christmas.ChristmasPillButton
+import git.shin.animevsub.ui.components.holiday.HolidayPillButton
 import git.shin.animevsub.ui.theme.AccentMain
-import git.shin.animevsub.ui.theme.isChristmasThemeActive
+import git.shin.animevsub.ui.theme.isHolidayThemeActive
 import git.shin.animevsub.ui.theme.TextGrey
 import git.shin.animevsub.ui.theme.TextSecondary
 
@@ -46,8 +46,8 @@ fun LoginRequiredScreen(onNavigateToLogin: () -> Unit) {
         fontSize = 14.sp
       )
       Spacer(modifier = Modifier.height(16.dp))
-      if (isChristmasThemeActive()) {
-        ChristmasPillButton(
+      if (isHolidayThemeActive()) {
+        HolidayPillButton(
           text = stringResource(R.string.login),
           onClick = onNavigateToLogin
         )

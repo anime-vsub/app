@@ -30,7 +30,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import git.shin.animevsub.R
-import git.shin.animevsub.ui.components.christmas.ChristmasIconDisc
+import git.shin.animevsub.ui.components.holiday.HolidayIconDisc
 import git.shin.animevsub.ui.theme.AccentGold
 import git.shin.animevsub.ui.theme.AccentMain
 import git.shin.animevsub.ui.theme.AccentTeal
@@ -40,7 +40,15 @@ import git.shin.animevsub.ui.theme.ChristmasGreen
 import git.shin.animevsub.ui.theme.ChristmasRed
 import git.shin.animevsub.ui.theme.DarkCard
 import git.shin.animevsub.ui.theme.TextPrimary
-import git.shin.animevsub.ui.theme.isChristmasThemeActive
+import git.shin.animevsub.ui.theme.HolidayTheme
+import git.shin.animevsub.ui.theme.LunarGold
+import git.shin.animevsub.ui.theme.LunarJade
+import git.shin.animevsub.ui.theme.LunarPeach
+import git.shin.animevsub.ui.theme.NewYearCyan
+import git.shin.animevsub.ui.theme.NewYearGold
+import git.shin.animevsub.ui.theme.NewYearPink
+import git.shin.animevsub.ui.theme.currentHolidayTheme
+import git.shin.animevsub.ui.theme.isHolidayThemeActive
 import git.shin.animevsub.ui.utils.tvFocusScale
 
 @Composable
@@ -49,7 +57,7 @@ fun QuickLinksRow(
   onScheduleClick: () -> Unit,
   onRankingsClick: () -> Unit
 ) {
-  val christmas = isChristmasThemeActive()
+  val theme = currentHolidayTheme()
   Row(
     modifier = Modifier
       .fillMaxWidth()
@@ -60,7 +68,12 @@ fun QuickLinksRow(
       label = stringResource(R.string.catalog),
       icon = painterResource(id = R.drawable.icon_tool_alp),
       onClick = onCatalogClick,
-      tint = if (christmas) ChristmasGold else AccentMain,
+      tint = when (theme) {
+        HolidayTheme.CHRISTMAS -> ChristmasGold
+        HolidayTheme.NEW_YEAR -> NewYearGold
+        HolidayTheme.LUNAR_NEW_YEAR -> LunarGold
+        HolidayTheme.NONE -> AccentMain
+      },
       modifier = Modifier
         .weight(1f)
         .tvFocusScale()
@@ -69,7 +82,12 @@ fun QuickLinksRow(
       label = stringResource(R.string.schedule),
       icon = painterResource(id = R.drawable.icon_tool_calc),
       onClick = onScheduleClick,
-      tint = if (christmas) ChristmasGreen else AccentTeal,
+      tint = when (theme) {
+        HolidayTheme.CHRISTMAS -> ChristmasGreen
+        HolidayTheme.NEW_YEAR -> NewYearCyan
+        HolidayTheme.LUNAR_NEW_YEAR -> LunarJade
+        HolidayTheme.NONE -> AccentTeal
+      },
       modifier = Modifier
         .weight(1f)
         .tvFocusScale()
@@ -78,7 +96,12 @@ fun QuickLinksRow(
       label = stringResource(R.string.rankings),
       icon = painterResource(id = R.drawable.icon_tool_rank),
       onClick = onRankingsClick,
-      tint = if (christmas) ChristmasRed else AccentGold,
+      tint = when (theme) {
+        HolidayTheme.CHRISTMAS -> ChristmasRed
+        HolidayTheme.NEW_YEAR -> NewYearPink
+        HolidayTheme.LUNAR_NEW_YEAR -> LunarPeach
+        HolidayTheme.NONE -> AccentGold
+      },
       modifier = Modifier
         .weight(1f)
         .tvFocusScale()
@@ -105,8 +128,8 @@ private fun QuickLinkItem(
       .clickable(onClick = onClick)
       .padding(horizontal = 8.dp, vertical = 12.dp)
   ) {
-    if (isChristmasThemeActive()) {
-      ChristmasIconDisc(
+    if (isHolidayThemeActive()) {
+      HolidayIconDisc(
         painter = icon,
         contentDescription = label,
         onClick = onClick,

@@ -17,8 +17,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import java.util.Calendar
-
 // ---------------------------------------------------------------------------
 // Palette state
 //
@@ -26,48 +24,60 @@ import java.util.Calendar
 // all over the place, so instead of threading a new theme object through ~30
 // screens we expose them as getters backed by a snapshot state. Compose reads
 // that state while composing, so flipping it recomposes every screen that uses
-// the palette — that is how the Christmas theme recolors the whole app.
+// the palette — that is how holiday themes recolor the whole app.
 // ---------------------------------------------------------------------------
 
-private val christmasPaletteEnabled = mutableStateOf(false)
+private val activeHolidayTheme = mutableStateOf(HolidayTheme.NONE)
 
-internal fun setChristmasPalette(enabled: Boolean) {
+internal fun setHolidayTheme(theme: HolidayTheme) {
   // Guarded so a recomposition that reads the palette cannot loop forever.
-  if (christmasPaletteEnabled.value != enabled) {
-    christmasPaletteEnabled.value = enabled
+  if (activeHolidayTheme.value != theme) {
+    activeHolidayTheme.value = theme
   }
 }
 
-internal fun isChristmasPalette(): Boolean = christmasPaletteEnabled.value
+/** Currently applied holiday theme (safe to read during composition). */
+fun currentHolidayTheme(): HolidayTheme = activeHolidayTheme.value
 
-/** Whether the Christmas palette is currently applied (safe to read during composition). */
-fun isChristmasThemeActive(): Boolean = christmasPaletteEnabled.value
+fun isHolidayThemeActive(): Boolean = activeHolidayTheme.value != HolidayTheme.NONE
 
-private fun palette(base: Color, christmas: Color) = if (christmasPaletteEnabled.value) christmas else base
+/** Whether the Christmas theme is currently applied. */
+fun isChristmasThemeActive(): Boolean = activeHolidayTheme.value == HolidayTheme.CHRISTMAS
+
+fun isNewYearThemeActive(): Boolean = activeHolidayTheme.value == HolidayTheme.NEW_YEAR
+
+fun isLunarNewYearThemeActive(): Boolean = activeHolidayTheme.value == HolidayTheme.LUNAR_NEW_YEAR
+
+private fun palette(base: Color, christmas: Color, newYear: Color, lunarNewYear: Color): Color = when (activeHolidayTheme.value) {
+  HolidayTheme.NONE -> base
+  HolidayTheme.CHRISTMAS -> christmas
+  HolidayTheme.NEW_YEAR -> newYear
+  HolidayTheme.LUNAR_NEW_YEAR -> lunarNewYear
+}
 
 // Theme Colors
-val DarkBackground: Color get() = palette(Color(0xFF0F172A), Color(0xFF130F1E))
-val DarkSurface: Color get() = palette(Color(0xFF162033), Color(0xFF1A1428))
-val DarkCard: Color get() = palette(Color(0xFF1C2940), Color(0xFF211936))
-val AccentMain: Color get() = palette(Color(0xFF8B85FF), ChristmasRose)
-val AccentMainLight: Color get() = palette(Color(0xFFB4B0FF), Color(0xFFF591C1))
-val AccentTeal: Color get() = palette(Color(0xFF5ED7C0), ChristmasGreen)
-val AccentGold: Color get() = palette(Color(0xFFFFC857), ChristmasGold)
-val TextPrimary: Color get() = palette(Color(0xFFFFFFFF), Color(0xFFFFF5FA))
-val TextSecondary: Color get() = palette(Color(0xFFC2C8D6), Color(0xFFDDCCE2))
-val TextGrey: Color get() = palette(Color(0xFF8E98AE), Color(0xFFA896B8))
-val ErrorColor: Color get() = palette(Color(0xFFCF6679), Color(0xFFFF8A9E))
-val GithubBlue: Color get() = palette(Color(0xFF58A6FF), Color(0xFF8FD6B4))
+val DarkBackground: Color get() = palette(Color(0xFF0F172A), Color(0xFF130F1E), Color(0xFF0B1026), Color(0xFF1E0A0C))
+val DarkSurface: Color get() = palette(Color(0xFF162033), Color(0xFF1A1428), Color(0xFF121B38), Color(0xFF2A0E12))
+val DarkCard: Color get() = palette(Color(0xFF1C2940), Color(0xFF211936), Color(0xFF19264A), Color(0xFF351419))
+val AccentMain: Color get() = palette(Color(0xFF8B85FF), ChristmasRose, NewYearGold, LunarRed)
+val AccentMainLight: Color get() = palette(Color(0xFFB4B0FF), Color(0xFFF591C1), Color(0xFFFFE7A8), Color(0xFFFF9A8B))
+val AccentTeal: Color get() = palette(Color(0xFF5ED7C0), ChristmasGreen, NewYearCyan, LunarJade)
+val AccentGold: Color get() = palette(Color(0xFFFFC857), ChristmasGold, NewYearGold, LunarGold)
+val TextPrimary: Color get() = palette(Color(0xFFFFFFFF), Color(0xFFFFF5FA), Color(0xFFF7F9FF), Color(0xFFFFF6E9))
+val TextSecondary: Color get() = palette(Color(0xFFC2C8D6), Color(0xFFDDCCE2), Color(0xFFC5D1EC), Color(0xFFE7C9B8))
+val TextGrey: Color get() = palette(Color(0xFF8E98AE), Color(0xFFA896B8), Color(0xFF8E9CBF), Color(0xFFB39382))
+val ErrorColor: Color get() = palette(Color(0xFFCF6679), Color(0xFFFF8A9E), Color(0xFFFF8A9E), Color(0xFFFF8A80))
+val GithubBlue: Color get() = palette(Color(0xFF58A6FF), Color(0xFF8FD6B4), Color(0xFF8FD6FF), Color(0xFFD9A441))
 
 /** Hairline used to give cards a crisp edge on the dark canvas. */
 val CardBorder: Color
-  get() = palette(Color(0xFF2C3A55), Color(0x38FFC94D))
+  get() = palette(Color(0xFF2C3A55), Color(0x38FFC94D), Color(0x40FFD166), Color(0x45FFC857))
 
 /** Soft accent wash behind selected navigation items and icon discs. */
 val AccentContainer: Color
-  get() = palette(Color(0x298B85FF), Color(0x33EB67A7))
+  get() = palette(Color(0x298B85FF), Color(0x33EB67A7), Color(0x33FFD166), Color(0x33E5484D))
 
-// Season-neutral colors (same in both palettes)
+// Season-neutral colors (same in every palette)
 val StarColor = Color(0xFFFFD700)
 val SuccessColor = Color(0xFF4CAF50)
 val MainColor = Color(0xFF00D639)
@@ -96,12 +106,63 @@ val ChristmasInk = Color(0xFF1C1431)
 val ChristmasInkSoft = Color(0xFF6F6685)
 val ChristmasNavy = Color(0xFF102783)
 
+// New Year (Tết Dương lịch) — midnight blue, fireworks gold, cyan and pink.
+val NewYearGold = Color(0xFFFFD166)
+val NewYearGoldDeep = Color(0xFFD49A2A)
+val NewYearCyan = Color(0xFF7BE3F6)
+val NewYearPink = Color(0xFFFF8FB3)
+val NewYearSilver = Color(0xFFE8EEFF)
+val NewYearMidnight = Color(0xFF0B1026)
+val NewYearInk = Color(0xFF2B2108)
+
+// Lunar New Year (Tết Âm lịch) — lacquer red, gold, jade and apricot blossom.
+val LunarRed = Color(0xFFE5484D)
+val LunarRedDeep = Color(0xFFB71C2B)
+val LunarGold = Color(0xFFFFC857)
+val LunarJade = Color(0xFF4FC08D)
+val LunarCream = Color(0xFFFFF3DE)
+val LunarInk = Color(0xFF3A160B)
+val LunarInkSoft = Color(0xFF7A4A3A)
+val LunarPeach = Color(0xFFFFB3C1)
+
+/** Primary accent for the active holiday theme (base palette when none). */
+val HolidayAccent: Color get() = AccentMain
+
+/** Warm gold highlight used for stars, badges and titles during holidays. */
+val HolidayGoldAccent: Color
+  get() = when (activeHolidayTheme.value) {
+    HolidayTheme.NONE -> AccentGold
+    HolidayTheme.CHRISTMAS -> ChristmasGold
+    HolidayTheme.NEW_YEAR -> NewYearGold
+    HolidayTheme.LUNAR_NEW_YEAR -> LunarGold
+  }
+
+/** Deeper shade of [HolidayAccent] for gradients and shadows. */
+val HolidayAccentDeep: Color
+  get() = when (activeHolidayTheme.value) {
+    HolidayTheme.NONE -> Color(0xFF6F68E8)
+    HolidayTheme.CHRISTMAS -> ChristmasRoseDeep
+    HolidayTheme.NEW_YEAR -> NewYearGoldDeep
+    HolidayTheme.LUNAR_NEW_YEAR -> LunarRedDeep
+  }
+
+/** Content color that stays readable on top of [HolidayAccent]. */
+val HolidayOnAccent: Color
+  get() = when (activeHolidayTheme.value) {
+    HolidayTheme.NEW_YEAR -> NewYearInk
+    else -> Color.White
+  }
+
 /**
  * Hairline used to outline cards and chips while the Christmas theme is on:
  * a soft rose stroke reads as gift-wrap ribbon instead of a generic divider.
  */
 val ChristmasHairline: Color
-  get() = if (christmasPaletteEnabled.value) ChristmasRose.copy(alpha = 0.28f) else Color.Transparent
+  get() = if (activeHolidayTheme.value == HolidayTheme.CHRISTMAS) {
+    ChristmasRose.copy(alpha = 0.28f)
+  } else {
+    Color.Transparent
+  }
 
 /** Rose → gold → teal ribbon brush reused by headers, dividers and badges. */
 fun christmasRibbonBrush(): Brush = Brush.horizontalGradient(
@@ -126,22 +187,72 @@ fun christmasCardBrush(): Brush = Brush.linearGradient(
   listOf(ChristmasCream, ChristmasMist, ChristmasBlush.copy(alpha = 0.85f))
 )
 
-private fun darkScheme(christmas: Boolean) = darkColorScheme(
-  primary = if (christmas) ChristmasRose else Color(0xFF8B85FF),
-  onPrimary = if (christmas) ChristmasInk else Color.White,
-  primaryContainer = if (christmas) ChristmasGreen else Color(0xFFB4B0FF),
-  secondary = if (christmas) ChristmasGold else Color(0xFF5ED7C0),
-  onSecondary = if (christmas) Color(0xFF3B2400) else Color(0xFF06231D),
-  background = if (christmas) Color(0xFF130F1E) else Color(0xFF0F172A),
-  onBackground = if (christmas) Color(0xFFFFF5FA) else Color.White,
-  surface = if (christmas) Color(0xFF1A1428) else Color(0xFF162033),
-  onSurface = if (christmas) Color(0xFFFFF5FA) else Color.White,
-  surfaceVariant = if (christmas) Color(0xFF211936) else Color(0xFF1C2940),
-  onSurfaceVariant = if (christmas) Color(0xFFDDCCE2) else Color(0xFFC2C8D6),
-  error = if (christmas) Color(0xFFFF8A9E) else Color(0xFFCF6679),
-  onError = Color.White,
-  outline = if (christmas) Color(0xFF4A3560) else Color(0xFF2C3A55)
-)
+private fun darkScheme(theme: HolidayTheme) = when (theme) {
+  HolidayTheme.CHRISTMAS -> darkColorScheme(
+    primary = ChristmasRose,
+    onPrimary = ChristmasInk,
+    primaryContainer = ChristmasGreen,
+    secondary = ChristmasGold,
+    onSecondary = Color(0xFF3B2400),
+    background = Color(0xFF130F1E),
+    onBackground = Color(0xFFFFF5FA),
+    surface = Color(0xFF1A1428),
+    onSurface = Color(0xFFFFF5FA),
+    surfaceVariant = Color(0xFF211936),
+    onSurfaceVariant = Color(0xFFDDCCE2),
+    error = Color(0xFFFF8A9E),
+    onError = Color.White,
+    outline = Color(0xFF4A3560)
+  )
+  HolidayTheme.NEW_YEAR -> darkColorScheme(
+    primary = NewYearGold,
+    onPrimary = NewYearInk,
+    primaryContainer = NewYearCyan,
+    secondary = NewYearCyan,
+    onSecondary = NewYearInk,
+    background = Color(0xFF0B1026),
+    onBackground = Color(0xFFF7F9FF),
+    surface = Color(0xFF121B38),
+    onSurface = Color(0xFFF7F9FF),
+    surfaceVariant = Color(0xFF19264A),
+    onSurfaceVariant = Color(0xFFC5D1EC),
+    error = Color(0xFFFF8A9E),
+    onError = Color.White,
+    outline = Color(0xFF2F3E68)
+  )
+  HolidayTheme.LUNAR_NEW_YEAR -> darkColorScheme(
+    primary = LunarRed,
+    onPrimary = Color.White,
+    primaryContainer = LunarGold,
+    secondary = LunarGold,
+    onSecondary = LunarInk,
+    background = Color(0xFF1E0A0C),
+    onBackground = Color(0xFFFFF6E9),
+    surface = Color(0xFF2A0E12),
+    onSurface = Color(0xFFFFF6E9),
+    surfaceVariant = Color(0xFF351419),
+    onSurfaceVariant = Color(0xFFE7C9B8),
+    error = Color(0xFFFF8A80),
+    onError = Color.White,
+    outline = Color(0xFF5A2A2E)
+  )
+  HolidayTheme.NONE -> darkColorScheme(
+    primary = Color(0xFF8B85FF),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFB4B0FF),
+    secondary = Color(0xFF5ED7C0),
+    onSecondary = Color(0xFF06231D),
+    background = Color(0xFF0F172A),
+    onBackground = Color.White,
+    surface = Color(0xFF162033),
+    onSurface = Color.White,
+    surfaceVariant = Color(0xFF1C2940),
+    onSurfaceVariant = Color(0xFFC2C8D6),
+    error = Color(0xFFCF6679),
+    onError = Color.White,
+    outline = Color(0xFF2C3A55)
+  )
+}
 
 // One shared type scale so headings, metadata and controls stay in step.
 private val AppTypography = Typography(
@@ -232,31 +343,23 @@ private val AppShapes = Shapes(
   extraLarge = RoundedCornerShape(28.dp)
 )
 
-/** December / early January, the Christmas season. */
-fun isChristmasSeason(date: Calendar = Calendar.getInstance()) = when (date.get(Calendar.MONTH)) {
-  Calendar.DECEMBER -> true
-  // Keep the decorations up for the first days of the new year.
-  Calendar.JANUARY -> date.get(Calendar.DAY_OF_MONTH) <= 7
-  else -> false
-}
-
 @Composable
 fun AnimeVsubTheme(
   dynamicColor: Boolean = false,
-  christmas: Boolean = false,
+  holidayTheme: HolidayTheme = HolidayTheme.NONE,
   content: @Composable () -> Unit
 ) {
   val context = LocalContext.current
 
   // Apply the palette before composing the content so every screen sees it.
-  setChristmasPalette(christmas)
+  setHolidayTheme(holidayTheme)
 
   val colorScheme = when {
-    christmas -> darkScheme(true)
+    holidayTheme != HolidayTheme.NONE -> darkScheme(holidayTheme)
     dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
       dynamicDarkColorScheme(context)
     }
-    else -> darkScheme(false)
+    else -> darkScheme(HolidayTheme.NONE)
   }
 
   MaterialTheme(

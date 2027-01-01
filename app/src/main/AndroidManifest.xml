@@ -57,6 +57,11 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
+        <activity android:name=".LiveCaptureTestActivity" android:exported="true" />
+        <activity
+            android:name=".ui.screens.demo.DemoWebViewActivity"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

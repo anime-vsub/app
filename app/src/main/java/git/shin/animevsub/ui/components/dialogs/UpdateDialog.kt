@@ -37,14 +37,15 @@ import androidx.compose.ui.unit.sp
 import dev.jeziellago.compose.markdowntext.MarkdownText
 import git.shin.animevsub.R
 import git.shin.animevsub.data.model.UpdateInfo
-import git.shin.animevsub.ui.theme.ChristmasGold
-import git.shin.animevsub.ui.theme.ChristmasRed
+import git.shin.animevsub.ui.theme.AccentMain
+import git.shin.animevsub.ui.theme.HolidayGoldAccent
+import git.shin.animevsub.ui.theme.HolidayOnAccent
 import git.shin.animevsub.ui.theme.DarkSurface
 import git.shin.animevsub.ui.theme.GithubBlue
 import git.shin.animevsub.ui.theme.MainColor
 import git.shin.animevsub.ui.theme.TextPrimary
 import git.shin.animevsub.ui.theme.TextSecondary
-import git.shin.animevsub.ui.theme.isChristmasThemeActive
+import git.shin.animevsub.ui.theme.isHolidayThemeActive
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -56,7 +57,7 @@ fun UpdateDialog(
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
   val configuration = LocalConfiguration.current
   val maxHeight = configuration.screenHeightDp.dp * 0.8f
-  val christmas = isChristmasThemeActive()
+  val holiday = isHolidayThemeActive()
 
   ModalBottomSheet(
     onDismissRequest = onDismiss,
@@ -64,7 +65,7 @@ fun UpdateDialog(
     containerColor = DarkSurface,
     dragHandle = {
       BottomSheetDefaults.DragHandle(
-        color = if (christmas) ChristmasGold.copy(alpha = 0.55f) else TextSecondary.copy(alpha = 0.4f)
+        color = if (holiday) HolidayGoldAccent.copy(alpha = 0.55f) else TextSecondary.copy(alpha = 0.4f)
       )
     }
   ) {
@@ -77,7 +78,7 @@ fun UpdateDialog(
     ) {
       Text(
         text = stringResource(R.string.update_available),
-        color = if (christmas) ChristmasGold else TextPrimary,
+        color = if (holiday) HolidayGoldAccent else TextPrimary,
         fontSize = 20.sp,
         fontWeight = FontWeight.Bold
       )
@@ -105,7 +106,7 @@ fun UpdateDialog(
             fontSize = 14.sp,
             lineHeight = 22.sp
           ),
-          linkColor = if (christmas) ChristmasGold else GithubBlue,
+          linkColor = if (holiday) HolidayGoldAccent else GithubBlue,
           syntaxHighlightColor = Color.Transparent,
           syntaxHighlightTextColor = TextPrimary,
           beforeSetMarkdown = { _, spanned ->
@@ -141,14 +142,14 @@ fun UpdateDialog(
         Button(
           onClick = onConfirm,
           colors = ButtonDefaults.buttonColors(
-            containerColor = if (christmas) ChristmasRed else MainColor
+            containerColor = if (holiday) AccentMain else MainColor
           ),
           shape = RoundedCornerShape(8.dp),
-          border = if (christmas) BorderStroke(1.dp, ChristmasGold.copy(alpha = 0.6f)) else null
+          border = if (holiday) BorderStroke(1.dp, HolidayGoldAccent.copy(alpha = 0.6f)) else null
         ) {
           Text(
             text = stringResource(R.string.update_now),
-            color = if (christmas) Color.White else Color.Black,
+            color = if (holiday) HolidayOnAccent else Color.Black,
             fontWeight = FontWeight.Bold
           )
         }

@@ -13,7 +13,7 @@ import git.shin.animevsub.BuildConfig
 import git.shin.animevsub.data.local.ApiStorage
 import git.shin.animevsub.data.local.PreferencesManager
 import git.shin.animevsub.data.remote.DynamicDns
-import git.shin.animevsub.data.remote.WebViewCookieJar
+import git.shin.animevsub.data.remote.GeckoCookieJar
 import git.shin.animevsub.data.remote.api.AnimeDataSource
 import git.shin.animevsub.data.remote.api_hidden.AnimeApi
 import git.shin.animevsub.utils.CloudflareManager
@@ -83,7 +83,7 @@ object AppModule {
     .writeTimeout(30, TimeUnit.SECONDS)
     .followRedirects(false)
     .followSslRedirects(true)
-    .cookieJar(WebViewCookieJar())
+    .cookieJar(GeckoCookieJar())
     .dns(dynamicDns)
     .build()
 
