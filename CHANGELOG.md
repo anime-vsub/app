@@ -1,3 +1,13 @@
+# [2.26.0](https://github.com/anime-vsub/app/compare/v2.25.0...v2.26.0) (2027-01-01)
+
+### Bug Fixes
+
+* **playback:** open protected capture streams in Chrome ([e064c41](https://github.com/anime-vsub/app/commit/e064c41cbfd82204c292483e51c96482c94bfb66))
+
+### Features
+
+* **gecko:** migrate capture to GeckoView and add holiday themes ([7f2d824](https://github.com/anime-vsub/app/commit/7f2d8240c5a1d86e7cbf5103ac38392e846331b2))
+
 # [2.25.0](https://github.com/anime-vsub/app/compare/v2.24.0...v2.25.0) (2026-12-27)
 
 ### Features
